@@ -3,3 +3,48 @@ A tool that allows you to upload photos directly from your camera to Google Phot
 Check the [offical website](https://www.stg-uploader.xyz/) for more infomation.
 
 ![Screenshot](https://www.stg-uploader.xyz/screenshot1.png "Screenshot 1")
+
+## Local development
+
+Use JDK 8, Android SDK Platform 23, and Android Build Tools 28.0.3.
+The Gradle wrapper uses 4.10.1, compatible with Android Gradle Plugin 3.3.2.
+Set `JAVA_HOME` to your JDK and `sdk.dir` in an untracked `local.properties`
+to your Android SDK directory.
+
+For the repository-local tools installed in this checkout:
+
+```bash
+source env.local.sh
+bash gradlew :app:assembleDebug :app:testDebugUnitTest
+bash gradlew :app:lint
+```
+
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
+No unit tests are currently checked in; the unit-test task alone does not
+validate camera behavior.
+
+Create the ignored file
+`app/src/main/java/org/bostwickenator/googlephotos/AuthCreds.java`:
+
+```java
+package org.bostwickenator.googlephotos;
+
+public final class AuthCreds {
+    public static final String CLIENT_ID = "";
+    public static final String CLIENT_SECRET = "";
+}
+```
+
+Empty values allow compilation only. Configure your own OAuth credentials
+locally before testing login and uploads. Do not commit credentials.
+
+## Camera UI
+
+The landscape interface opens directly to Smart Sync, Manual Selector, and
+Upload Settings. Use the D-pad to navigate and center/OK to activate. In the
+gallery, OK toggles a photo, Fn selects new files, and C1 changes the filter;
+focus the Upload action to send your selection. Menu returns or requests a stop.
+
+See [the front-end handover](docs/frontend-handover.md) for the implementation,
+backend limitations, and validation commands. Google Photos remains the current
+backend; Rclone integration is deferred.

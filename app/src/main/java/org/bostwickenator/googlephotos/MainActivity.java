@@ -1,195 +1,298 @@
 package org.bostwickenator.googlephotos;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.net.wifi.WifiManager;
 import android.os.AsyncTask;
+import android.os.BatteryManager;
 import android.os.Bundle;
-
-import android.view.View;
-import android.widget.ProgressBar;
-import android.widget.TextView;
-import android.widget.Toast;
-
-import java.io.File;
-import java.util.List;
-
+import android.os.Build;
+import android.os.StatFs;
+import android.view.KeyEvent;
+import android.view.Window;
+import android.view.WindowManager;
+import android.net.Uri;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import com.github.ma1co.pmcademo.app.BaseActivity;
 import com.github.ma1co.pmcademo.app.Logger;
+import com.sony.scalar.sysutil.ScalarInput;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
+/** Bundled presentation adapter. Existing authentication, transport and persistence are reused. */
 public class MainActivity extends BaseActivity {
-    private ProgressBar progressBarUploadProgress;
+    private static final String PAGE = "file:///android_asset/ui/index.html";
+    private WebView web;
+    private final List<File> photos = new ArrayList<>();
+    private final Set<File> newPhotos = new HashSet<>();
+    private UploadTask upload;
+    private AsyncTask<Void, Void, List<File>> scanner;
+    private boolean loaded;
+    private boolean destroyed;
+    private boolean permissionAsked;
 
-    private TextView textViewPhotosToUploadCount;
-    private TextView textViewUploadedCount;
-    private TextView textViewUploadStatus;
-
-    private View buttonUploadPhotos;
-    private View buttonSettings;
-
-    private View progressBarSpin;
-
-    private final UploadRecordDatabase uploadRecordDatabase = UploadRecordDatabase.getInstance();
-
-    private UploadTask mUploadTask;
-
-    boolean goingToSettings = false;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.main);
-
-        progressBarUploadProgress = (ProgressBar) findViewById(R.id.progressBarUploadProgress);
-
-        buttonUploadPhotos = findViewById(R.id.buttonUploadPhotos);
-        buttonSettings = findViewById(R.id.buttonSettings);
-
-        progressBarSpin = findViewById(R.id.progressBarSpin);
-
-
-        buttonUploadPhotos.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mUploadTask = new UploadTask();
-                mUploadTask.execute();
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        web = new WebView(this);
+        web.setBackgroundColor(0xff121214);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setUseWideViewPort(true);
+        web.getSettings().setLoadWithOverviewMode(true);
+        web.getSettings().setSupportZoom(false);
+        // URL callbacks avoid the reflection exposure of pre-17 JavaScript interfaces.
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                Uri uri = Uri.parse(url);
+                if (loaded && "stg".equals(uri.getScheme()) && "action".equals(uri.getHost())) {
+                    new UiBridge().action(uri.getQueryParameter("name"), uri.getQueryParameter("argument"));
+                }
+                return !PAGE.equals(url);
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (PAGE.equals(url)) { loaded = true; refresh(); }
             }
         });
-
-        buttonSettings.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                goingToSettings = true;
-                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-            }
-        });
-
-        textViewPhotosToUploadCount = (TextView) findViewById(R.id.textViewPhotosToUploadCount);
-        textViewUploadedCount = (TextView) findViewById(R.id.textViewUploadedCount);
-        textViewUploadStatus = (TextView) findViewById(R.id.textViewUploadStatus);
-        updateNumberOfPhotos();
-
-        buttonUploadPhotos.setEnabled(toUploadCount != 0);
+        setContentView(web);
+        web.loadUrl(PAGE);
+        web.requestFocus();
     }
 
-    private static final int NOT_INITIALIZED = -1;
-
-    private int toUploadCount = NOT_INITIALIZED;
-
-
-    private void updateNumberOfPhotos() {
-
-        if(toUploadCount == NOT_INITIALIZED) {
-            List<File> files = getFilesToUpload();
-            toUploadCount = files.size();
+    private void send(String method, JSONObject value) {
+        if (loaded && !destroyed) web.loadUrl("javascript:STG." + method + "(" +
+                value.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")");
+    }
+    private void status(String stage, String detail, int completed, int total, String filename, long bytes, long started) {
+        try {
+            send("progress", new JSONObject().put("stage", stage).put("detail", detail)
+                    .put("completed", completed).put("total", total).put("filename", filename)
+                    .put("bytes", bytes).put("seconds", Math.max(1, (System.currentTimeMillis() - started) / 1000)));
+        } catch (Exception e) { Logger.error("Unable to update upload display"); }
+    }
+    private boolean connected() {
+        ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        NetworkInfo info = manager.getActiveNetworkInfo();
+        return info != null && info.isConnected();
+    }
+    private void refresh() {
+        if (scanner != null || upload != null || destroyed) return;
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            if (!permissionAsked) {
+                permissionAsked = true;
+                requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+            } else send("storageDenied", new JSONObject());
+            return;
         }
-        textViewPhotosToUploadCount.setText("" + toUploadCount);
-        textViewUploadedCount.setText("" + uploadRecordDatabase.getUploadedCount());
-
-        buttonUploadPhotos.setEnabled(toUploadCount != 0 && mUploadTask == null );
+        AppInit.initApp();
+        send("loading", new JSONObject());
+        scanner = new AsyncTask<Void, Void, List<File>>() {
+            @Override protected List<File> doInBackground(Void... args) {
+                List<File> files = FilesystemScanner.getJpegsOnExternalStorage();
+                if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true))
+                    files.addAll(FilesystemScanner.getRawsOnExternalStorage());
+                if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_VIDEOS, false))
+                    files.addAll(FilesystemScanner.getVideosOnExternalStorage());
+                Collections.sort(files, new Comparator<File>() {
+                    @Override public int compare(File a, File b) { return a.getAbsolutePath().compareTo(b.getAbsolutePath()); }
+                });
+                return files;
+            }
+            @Override protected void onPostExecute(List<File> files) {
+                scanner = null;
+                if (destroyed) return;
+                photos.clear(); photos.addAll(files);
+                List<File> pending = new ArrayList<>(files);
+                UploadRecordDatabase.getInstance().filterFileList(pending);
+                newPhotos.clear(); newPhotos.addAll(pending);
+                publishLibrary();
+            }
+        }.execute();
+    }
+    private void publishLibrary() {
+        try {
+            JSONArray files = new JSONArray();
+            for (int i = 0; i < photos.size(); i++) {
+                File file = photos.get(i);
+                files.put(new JSONObject().put("id", i).put("name", file.getName())
+                        .put("size", file.length()).put("synced", !newPhotos.contains(file)));
+            }
+            SettingsStore settings = SettingsStore.getSettingsStore();
+            JSONObject data = new JSONObject().put("files", files)
+                    .put("raw", settings.getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true))
+                    .put("keepAlive", settings.getBoolean("wifi_keep_alive", false)).put("wifi", connected());
+            StatFs storage = new StatFs(android.os.Environment.getExternalStorageDirectory().getPath());
+            data.put("freeGb", (double) storage.getAvailableBlocks() * storage.getBlockSize() / 1073741824.0);
+            Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int level = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            data.put("battery", level < 0 || scale <= 0 ? -1 : level * 100 / scale);
+            send("library", data);
+        } catch (Exception e) { status("error", "Unable to read camera storage", 0, 0, "", 0, System.currentTimeMillis()); }
     }
 
-    class UploadTask extends AsyncTask<Void, Integer, Void> {
-
-        int totalFiles;
-
-        @Override
-        protected void onPreExecute() {
-            super.onPreExecute();
-            buttonUploadPhotos.setEnabled(false);
-            buttonSettings.setEnabled(false);
-            textViewUploadStatus.setText(R.string.statusUploading);
-            progressBarSpin.setVisibility(View.VISIBLE);
-            setAutoPowerOffMode(false);
-        }
-
-        @Override
-        protected void onPostExecute(Void aVoid) {
-            super.onPostExecute(aVoid);
-            buttonUploadPhotos.setEnabled(true);
-            buttonSettings.setEnabled(true);
-            textViewUploadStatus.setText(R.string.statusComplete);
-            progressBarSpin.setVisibility(View.GONE);
-            setAutoPowerOffMode(true);
-            mUploadTask = null;
-        }
-
-        @Override
-        protected void onProgressUpdate(Integer... values) {
-            super.onProgressUpdate(values);
-            if(progressBarUploadProgress.getMax() != totalFiles -1) {
-                progressBarUploadProgress.setMax(totalFiles -1);
-            }
-            progressBarUploadProgress.setProgress(values[0]);
-            toUploadCount--;
-            updateNumberOfPhotos();
-            Logger.info("Progress:" + values[0]);
-        }
-
-        @Override
-        protected Void doInBackground(Void... params) {
-            try {
-                GooglePhotosClient googlePhotosClient = AuthenticationManager.authorize(MainActivity.this);
-
-                List<File> files = getFilesToUpload();
-
-                totalFiles = files.size();
-                for(int i = 0; i < totalFiles; i++) {
-                    File file = files.get(i);
-                    googlePhotosClient.httpPhotoPost(file);
-                    if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_DELETE_AFTER_UPLOAD, false)) {
-                       file.delete();
-                    } else {
-                        uploadRecordDatabase.addFile(file);
-                    }
-
-                    publishProgress(i);
-                    if(this.isCancelled()) {
-                        break;
+    public final class UiBridge {
+        public void action(final String name, final String argument) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (destroyed) return;
+                    if ("cancel".equals(name)) {
+                        if (upload != null) {
+                            upload.stopRequested = true;
+                            status("stopping", "Stopping after the current request...", upload.completed,
+                                    upload.batch.size(), "", upload.bytes, upload.started);
+                        }
+                    } else if ("exit".equals(name)) {
+                        if (upload == null) finish();
+                    } else if ("refresh".equals(name)) {
+                        refresh();
+                    } else if ("raw".equals(name) || "keepAlive".equals(name)) {
+                        if (upload != null || scanner != null) return;
+                        SettingsStore settings = SettingsStore.getSettingsStore();
+                        String key = "raw".equals(name) ? SettingsActivity.SETTING_UPLOAD_RAW : "wifi_keep_alive";
+                        settings.putBoolean(key, !settings.getBoolean(key, "raw".equals(name)));
+                        refresh();
+                    } else if ("legacySettings".equals(name)) {
+                        if (upload == null) startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                    } else if ("wifi".equals(name)) {
+                        if (upload == null) {
+                            try { startActivity(new Intent("com.sony.scalar.app.wifisettings.WifiSettings")); }
+                            catch (android.content.ActivityNotFoundException e) {
+                                startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
+                            }
+                        }
+                    } else if ("upload".equals(name) && upload == null && scanner == null) {
+                        List<File> batch = new ArrayList<>();
+                        if ("new".equals(argument)) {
+                            for (File file : photos) if (newPhotos.contains(file)) batch.add(file);
+                        } else {
+                            try {
+                                JSONArray ids = new JSONArray(argument);
+                                Set<Integer> seen = new HashSet<>();
+                                for (int i = 0; i < ids.length(); i++) {
+                                    int id = ids.getInt(i);
+                                    if (id < 0 || id >= photos.size()) return;
+                                    if (seen.add(id)) batch.add(photos.get(id));
+                                }
+                            } catch (Exception e) { return; }
+                        }
+                        if (batch.isEmpty()) { status("error", "No photos selected", 0, 0, "", 0, System.currentTimeMillis()); return; }
+                        upload = new UploadTask(batch);
+                        upload.execute();
                     }
                 }
-
+            });
+        }
+    }
+    private class UploadTask extends AsyncTask<Void, JSONObject, Void> {
+        final List<File> batch;
+        volatile boolean stopRequested;
+        int completed;
+        long bytes;
+        long started = System.currentTimeMillis();
+        String error;
+        UploadTask(List<File> files) { batch = files; }
+        @Override protected void onPreExecute() {
+            setAutoPowerOffMode(false);
+            status("connecting", "Checking network...", 0, batch.size(), "", 0, started);
+        }
+        private void report(String stage, String detail, String filename) throws Exception {
+            publishProgress(new JSONObject().put("stage", stage).put("detail", detail)
+                    .put("completed", completed).put("total", batch.size()).put("filename", filename)
+                    .put("bytes", bytes).put("seconds", Math.max(1, (System.currentTimeMillis() - started) / 1000)));
+        }
+        @Override protected Void doInBackground(Void... args) {
+            try {
+                if (!connected()) throw new java.io.IOException("No network connection");
+                if (stopRequested) return null;
+                report("connecting", "Connecting to Google Photos...", "");
+                GooglePhotosClient client = AuthenticationManager.authorize(MainActivity.this);
+                for (File file : batch) {
+                    if (stopRequested) break;
+                    report("uploading", "Sending photo " + (completed + 1) + " of " + batch.size(), file.getName());
+                    long size = file.length();
+                    client.httpPhotoPost(file);
+                    // Record a completed request even if stopping was requested during transport.
+                    if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_DELETE_AFTER_UPLOAD, false))
+                        file.delete();
+                    else UploadRecordDatabase.getInstance().addFile(file);
+                    bytes += size; completed++;
+                    report("uploading", "Uploaded " + completed + " of " + batch.size(), file.getName());
+                }
             } catch (Exception e) {
-                Logger.error(e.toString());
+                error = "Upload failed. Check Wi-Fi and account, then retry.";
+                Logger.error(e.getClass().getSimpleName());
             }
             return null;
         }
-    }
-
-    private List<File> getFilesToUpload(){
-        List<File> files = FilesystemScanner.getJpegsOnExternalStorage();
-
-        if(SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true)) {
-            List<File> videos = FilesystemScanner.getRawsOnExternalStorage();
-            files.addAll(videos);
+        @Override protected void onProgressUpdate(JSONObject... values) {
+            if (!stopRequested) send("progress", values[0]);
         }
-        if(SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_VIDEOS, false)) {
-            List<File> videos = FilesystemScanner.getVideosOnExternalStorage();
-            files.addAll(videos);
+        @Override protected void onPostExecute(Void result) {
+            upload = null;
+            setAutoPowerOffMode(true);
+            status(error != null ? "error" : "done", error != null ? error :
+                    stopRequested ? "Stopped. Completed uploads were saved." : "Upload complete.",
+                    completed, batch.size(), "", bytes, started);
+            refresh();
         }
-
-        uploadRecordDatabase.filterFileList(files);
-        return files;
     }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        toUploadCount = NOT_INITIALIZED;
-        updateNumberOfPhotos();
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (loaded && web.hasFocus()) {
+            String key = null;
+            int scan = event.getScanCode(), code = event.getKeyCode();
+            if (scan == ScalarInput.ISV_KEY_UP || code == KeyEvent.KEYCODE_DPAD_UP) key = "up";
+            else if (scan == ScalarInput.ISV_KEY_DOWN || code == KeyEvent.KEYCODE_DPAD_DOWN) key = "down";
+            else if (scan == ScalarInput.ISV_KEY_LEFT || code == KeyEvent.KEYCODE_DPAD_LEFT) key = "left";
+            else if (scan == ScalarInput.ISV_KEY_RIGHT || code == KeyEvent.KEYCODE_DPAD_RIGHT) key = "right";
+            else if (scan == ScalarInput.ISV_KEY_ENTER || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) key = "enter";
+            else if (scan == ScalarInput.ISV_KEY_FN || code == KeyEvent.KEYCODE_F) key = "fn";
+            else if (scan == ScalarInput.ISV_KEY_CUSTOM1 || code == KeyEvent.KEYCODE_C) key = "filter";
+            else if (scan == ScalarInput.ISV_KEY_MENU || scan == ScalarInput.ISV_KEY_SK1 || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_M || code == KeyEvent.KEYCODE_ESCAPE) key = "menu";
+            if (key != null) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) web.loadUrl("javascript:STG.key(" + JSONObject.quote(key) + ")");
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
-
-    @Override
-    protected void onStop() {
+    @Override public void onBackPressed() {
+        if (loaded) web.loadUrl("javascript:STG.key('menu')");
+        else super.onBackPressed();
+    }
+    @Override protected void onResume() { super.onResume(); if (loaded) refresh(); }
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 1) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) refresh();
+            else send("storageDenied", new JSONObject());
+        }
+    }
+    @Override protected void onStop() {
         super.onStop();
-        if(mUploadTask != null) {
-            mUploadTask.cancel(true);
-        }
-        if (!goingToSettings) {
-            WifiManager wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            Logger.info("setting wifi enabled state to " + false);
-            wifiManager.setWifiEnabled(false);
-        }
-        goingToSettings = false;
+        if (upload != null) upload.stopRequested = true;
+        if (isFinishing() && !SettingsStore.getSettingsStore().getBoolean("wifi_keep_alive", false))
+            ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).setWifiEnabled(false);
+    }
+    @Override protected void onDestroy() {
+        destroyed = true;
+        if (upload != null) upload.stopRequested = true;
+        if (scanner != null) scanner.cancel(false);
+        web.destroy();
+        super.onDestroy();
     }
 }
