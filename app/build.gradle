@@ -37,7 +37,5 @@ dependencies {
     implementation project(':oauth-library-release')
 }
 repositories {
-    jcenter()
-    maven { url "http://maven.burtsev.net" }
     maven { url "https://jitpack.io" }
 }

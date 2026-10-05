@@ -1,4 +1,6 @@
 *.iml
+.tools/
+env.local.sh
 .gradle
 /local.properties
 /.idea/workspace.xml
