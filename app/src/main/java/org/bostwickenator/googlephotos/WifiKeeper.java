@@ -14,6 +14,8 @@ final class WifiKeeper {
     private final WifiManager.WifiLock lock;
     private final Handler handler = new Handler();
     private boolean running;
+    private volatile boolean transferActive;
+    private boolean lockDenied;
     private final Runnable updated;
     WifiKeeper(Context context, Runnable updated) {
         this.updated = updated;
@@ -27,8 +29,11 @@ final class WifiKeeper {
             if (!running) return;
             try {
                 NetworkInfo info = connectivity.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
-                if (!wifi.isWifiEnabled()) wifi.setWifiEnabled(true);
-                else if (info == null || (!info.isConnected() && !info.isConnectedOrConnecting())) wifi.reconnect();
+                // Sony radio changes during HTTPS can interrupt its native network stack.
+                if (!transferActive) {
+                    if (!wifi.isWifiEnabled()) wifi.setWifiEnabled(true);
+                    else if (info == null || (!info.isConnected() && !info.isConnectedOrConnecting())) wifi.reconnect();
+                }
             } catch (SecurityException e) { Logger.error("Wi-Fi keep-alive permission denied"); }
             updated.run();
             handler.postDelayed(this, 30000);
@@ -36,11 +41,14 @@ final class WifiKeeper {
     };
     void start() {
         if (running) return;
-        try { lock.acquire(); }
-        catch (SecurityException e) { Logger.error("Wi-Fi lock permission denied"); }
+        if (!lockDenied) {
+            try { lock.acquire(); }
+            catch (SecurityException e) { lockDenied = true; Logger.error("Wi-Fi lock permission denied"); }
+        }
         running = true;
         handler.post(check);
     }
+    void setTransferActive(boolean active) { transferActive = active; }
     void refresh() {
         if (!running) return;
         handler.removeCallbacks(check);

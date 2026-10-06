@@ -35,6 +35,26 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/clear_upload_database" />
+        <Button
+            android:id="@+id/buttonHttpsCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/check_https" />
+        <TextView
+            android:id="@+id/textHttpsCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/https_check_hint" />
+        <CheckBox
+            android:id="@+id/checkBoxTestChunked"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/test_chunked_uploads" />
+        <CheckBox
+            android:id="@+id/checkBoxTestLargeBuffer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/test_large_buffer" />
     </LinearLayout>
 
 </ScrollView>

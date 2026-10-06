@@ -50,6 +50,8 @@ public class MainActivity extends BaseActivity {
     private boolean foreground;
     private WifiKeeper wifiKeeper;
     private PowerManager.WakeLock awake;
+    private boolean wakeLockDenied;
+    private Boolean autoPowerOff;
     private PhotoDates photoDates = new PhotoDates();
 
     @Override public void onCreate(Bundle state) {
@@ -275,7 +277,9 @@ public class MainActivity extends BaseActivity {
                 }
                 if (stopRequested) return null;
                 if (!connected()) throw new GooglePhotosClient.UploadFailure("Wi-Fi disconnected. Open Wi-Fi settings and reconnect.");
+                wifiKeeper.setTransferActive(true);
                 stage = "Sign-in";
+                Logger.info("Upload phase: sign-in");
                 report("connecting", "Signing in...", "");
                 GooglePhotosClient client = AuthenticationManager.authorize(MainActivity.this);
                 for (File file : batch) {
@@ -294,6 +298,8 @@ public class MainActivity extends BaseActivity {
             } catch (Exception e) {
                 error = stage + ": " + UploadErrors.describe(e);
                 Logger.error(error + " [" + e.getClass().getSimpleName() + "]");
+            } finally {
+                wifiKeeper.setTransferActive(false);
             }
             return null;
         }
@@ -303,6 +309,7 @@ public class MainActivity extends BaseActivity {
         @Override protected void onPostExecute(Void result) {
             upload = null;
             updateConnection();
+            wifiKeeper.refresh();
             status(error != null ? "error" : "done", error != null ? error :
                     stopRequested ? "Stopped" : "Complete",
                     completed, batch.size(), "", bytes, started);
@@ -337,9 +344,9 @@ public class MainActivity extends BaseActivity {
                 SettingsStore.getSettingsStore().getBoolean("wifi_keep_alive", true)));
         if (keep) {
             wifiKeeper.start();
-            if (!awake.isHeld()) {
+            if (!awake.isHeld() && !wakeLockDenied) {
                 try { awake.acquire(); }
-                catch (SecurityException e) { Logger.error("Keep-alive wake lock permission denied"); }
+                catch (SecurityException e) { wakeLockDenied = true; Logger.error("Keep-alive wake lock permission denied"); }
             }
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
@@ -347,7 +354,10 @@ public class MainActivity extends BaseActivity {
             if (awake.isHeld()) awake.release();
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
-        setAutoPowerOffMode(!keep);
+        if (autoPowerOff == null || autoPowerOff.booleanValue() != !keep) {
+            setAutoPowerOffMode(!keep);
+            autoPowerOff = !keep;
+        }
     }
     @Override protected void onResume() {
         super.onResume();

@@ -1,6 +1,8 @@
 package org.bostwickenator.googlephotos;
 
 import android.os.Bundle;
+import android.os.AsyncTask;
+import android.widget.TextView;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -17,6 +19,7 @@ public class SettingsActivity extends BaseActivity {
     public static final String SETTING_DELETE_AFTER_UPLOAD = "delete_after_upload";
 
     private SettingsStore mSharedPreferences;
+    private AsyncTask<Void, Void, String> httpsCheck;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,6 +39,29 @@ public class SettingsActivity extends BaseActivity {
         setupCheckbox(R.id.checkBoxDeleteAfterUpload, SETTING_DELETE_AFTER_UPLOAD, false);
         setupCheckbox(R.id.checkBoxUploadVideos, SETTING_UPLOAD_VIDEOS, false);
         setupCheckbox(R.id.checkBoxUploadRaw, SETTING_UPLOAD_RAW, true);
+        setupCheckbox(R.id.checkBoxTestChunked, "upload_test_chunked", false);
+        setupCheckbox(R.id.checkBoxTestLargeBuffer, "upload_test_large_buffer", false);
+        final View buttonHttps = findViewById(R.id.buttonHttpsCheck);
+        final TextView resultHttps = (TextView) findViewById(R.id.textHttpsCheck);
+        buttonHttps.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (httpsCheck != null) return;
+                buttonHttps.setEnabled(false);
+                resultHttps.setText("Checking HTTPS...");
+                httpsCheck = new AsyncTask<Void, Void, String>() {
+                    @Override protected String doInBackground(Void... args) { return HttpsDiagnostics.run(); }
+                    @Override protected void onPostExecute(String result) {
+                        httpsCheck = null;
+                        if (!isFinishing()) { resultHttps.setText(result); buttonHttps.setEnabled(true); }
+                    }
+                }.execute();
+            }
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (httpsCheck != null) httpsCheck.cancel(true);
+        super.onDestroy();
     }
 
     private void setupCheckbox(int id, final String setting, boolean def) {

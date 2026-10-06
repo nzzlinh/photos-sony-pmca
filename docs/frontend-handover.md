@@ -55,11 +55,18 @@ authentication, network or TLS details without revealing tokens. Cached tokens
 refresh when needed. Settings → Sign-in offers a confirmed reset of saved login;
 upload history remains intact.
 
-Keep Alive holds Wi-Fi and CPU locks while active, checks the connection every
-30 seconds, and reconnects saved networks when disconnected. Uploads also refresh
-the connection immediately and wait briefly for recovery. Healthy Wi-Fi is never
-cycled. Locks release when inactive; exiting does not disable the radio.
+Keep Alive holds permitted Wi-Fi and CPU locks while active, checks the connection
+every 30 seconds, and reconnects saved networks when disconnected. Uploads refresh
+the connection before starting and wait briefly for recovery. Radio enable and
+reconnect commands pause during sign-in and photo requests, resuming afterward;
+a failed request must return before reconnecting. Permission failures are logged
+once per activity. Sony auto-power-off broadcasts are sent only when the required
+power state changes. Locks release when inactive; exiting leaves the radio enabled.
 
+Photo requests default to fixed-length streaming with 16 KB copy buffers and
+`Connection: close`, avoiding chunk framing and stale pooled connections on the
+camera. API 10 limits the streaming length to 2 GB; larger files receive an error.
+`LOG.TXT` records safe request-phase markers without tokens or photo filenames.
 Requests use 15-second connect and 45-second read timeouts. Cancellation is
 cooperative; an in-flight request can delay stopping. Automatic retry after an
 uncertain media creation is intentionally avoided to prevent duplicate uploads.
@@ -67,6 +74,25 @@ Sign-in uses the existing compatible Android HTTP transport; uploads use the
 camera’s default HTTPS transport with normal certificate validation. No generic
 SSL-provider preflight blocks requests. Actual TLS handshake failures are reported
 without claiming that a relay is required.
+
+## Temporary HTTPS and upload diagnostics
+
+Settings → More → Check HTTPS issues unauthenticated GET requests to the Photos
+upload and OAuth token endpoints. HTTP errors such as 401 or 405 still prove a
+successful HTTPS handshake; the probe does not upload photos or sign in. Native
+request latency and negotiated cipher are logged, along with Java-advertised
+protocols where available. Advertised protocols never gate requests, and cipher
+names alone do not establish the negotiated TLS version.
+
+Two optional settings test chunked uploads and 64 KB buffers. Leave both off for
+the default fixed-length/16 KB path. These options apply to ordinary uploads you
+start manually, with normal history and deletion behavior; no automatic test
+photos are created. Compare similar-sized new files, one option at a time.
+`Upload test` log lines record the mode, buffer, bytes, upload duration and bytes
+per second; media creation is confirmed separately. Network/server variation
+means one upload cannot establish the fastest mode. Copy buffer size and HTTP
+chunk size are separate from the TLS record size, which the provider controls.
+Safe `Upload phase` markers help locate failures before a hard reset.
 
 ## Validation
 
@@ -84,7 +110,7 @@ do not replace camera checks for keys, database access, Wi-Fi, login or uploads.
 
 ## Installing version 2.0
 
-Version 2.0 now uses version code 13. `-PcameraSideBySide` builds package
+Version 2.0 now uses version code 14. `-PcameraSideBySide` builds package
 `org.bostwickenator.googlephotos.v2`, preserving the installed official package.
 The named test APK is `app/build/outputs/apk/debug/stg-uploader-2.0-camera-test.apk`.
 Run `bash scripts/deploy-camera.sh` manually to deploy to 192.168.2.9.

@@ -1,5 +1,6 @@
 package org.bostwickenator.googlephotos;
 
+import com.github.ma1co.pmcademo.app.Logger;
 import com.google.api.client.auth.oauth2.Credential;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -33,21 +34,36 @@ public class GooglePhotosClient {
         connection.setDoOutput(true);
         connection.setRequestProperty("Authorization", "Bearer " + credential.getAccessToken());
         connection.setRequestProperty("Content-Type", contentType);
+        connection.setRequestProperty("Connection", "close");
         return connection;
     }
     public void httpPhotoPost(File file) throws Exception {
+        Logger.info("Upload phase: token check");
         refreshAuthorization();
+        Logger.info("Upload phase: open photo request");
         HttpsURLConnection connection = open("uploads", "application/octet-stream");
+        long started = android.os.SystemClock.elapsedRealtime();
+        SettingsStore settings = SettingsStore.getSettingsStore();
+        boolean chunked = settings.getBoolean("upload_test_chunked", false);
+        int bufferSize = settings.getBoolean("upload_test_large_buffer", false) ? 64 * 1024 : 16 * 1024;
+        Logger.info("Upload test: mode=" + (chunked ? "chunked" : "fixed") + " buffer=" + bufferSize + " bytes=" + file.length());
         try {
-            connection.setChunkedStreamingMode(64 * 1024);
+            if (chunked) connection.setChunkedStreamingMode(bufferSize);
+            else configurePhotoStream(connection, file.length());
             connection.setRequestProperty("X-Goog-Upload-File-Name", file.getName());
             connection.setRequestProperty("X-Goog-Upload-Protocol", "raw");
             InputStream input = new FileInputStream(file);
             try {
+                Logger.info("Upload phase: connect photo request");
                 OutputStream output = connection.getOutputStream();
-                try { copy(input, output); } finally { output.close(); }
+                Logger.info("Upload phase: stream photo bytes");
+                try { copy(input, output, bufferSize); } finally { output.close(); }
             } finally { input.close(); }
+            Logger.info("Upload phase: read photo response");
             String token = response(connection, "Photo upload").trim();
+            long elapsed = android.os.SystemClock.elapsedRealtime() - started;
+            Logger.info("Upload test: bytes accepted ms=" + elapsed + " bytesPerSecond="
+                    + (file.length() * 1000L / Math.max(1, elapsed)));
             if (token.isEmpty()) throw new UploadFailure("Photo upload returned no upload token.");
             createMediaItem(token);
         } finally { connection.disconnect(); }
@@ -58,12 +74,15 @@ public class GooglePhotosClient {
         JsonArray items = new JsonArray(); items.add(item);
         JsonObject body = new JsonObject(); body.add("newMediaItems", items);
         byte[] bytes = body.toString().getBytes("UTF-8");
+        Logger.info("Upload phase: create media request");
         HttpsURLConnection connection = open("mediaItems:batchCreate", "application/json");
         try {
             connection.setFixedLengthStreamingMode(bytes.length);
             OutputStream output = connection.getOutputStream();
             try { output.write(bytes); } finally { output.close(); }
+            Logger.info("Upload phase: read media response");
             validateMediaResponse(response(connection, "Saving photo"));
+            Logger.info("Upload phase: media confirmed");
         } finally { connection.disconnect(); }
     }
     private String response(HttpsURLConnection connection, String stage) throws IOException {
@@ -106,8 +125,17 @@ public class GooglePhotosClient {
         } catch (UploadFailure e) { throw e; }
         catch (RuntimeException e) { throw new UploadFailure("Invalid response while saving photo. Check Google Photos before retrying."); }
     }
+    static void configurePhotoStream(HttpsURLConnection connection, long size) throws IOException {
+        // API 10 supports only the int overload. Fixed length streams without buffering or chunk framing.
+        if (size < 0 || size > Integer.MAX_VALUE) throw new UploadFailure("Photo exceeds the camera upload size limit (2 GB).");
+        connection.setFixedLengthStreamingMode((int) size);
+    }
     static void copy(InputStream input, OutputStream output) throws IOException {
-        byte[] buffer = new byte[64 * 1024]; int read;
+        copy(input, output, 16 * 1024);
+    }
+    static void copy(InputStream input, OutputStream output, int bufferSize) throws IOException {
+        if (bufferSize != 16 * 1024 && bufferSize != 64 * 1024) throw new IllegalArgumentException("Unsupported upload buffer size");
+        byte[] buffer = new byte[bufferSize]; int read;
         while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
     }
     static class UploadFailure extends IOException {
