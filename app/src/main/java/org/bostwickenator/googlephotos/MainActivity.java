@@ -252,6 +252,7 @@ public class MainActivity extends BaseActivity {
         final List<File> batch;
         volatile boolean stopRequested;
         int completed;
+        int fileProgress;
         long bytes;
         long started = SystemClock.elapsedRealtime();
         String error;
@@ -265,7 +266,7 @@ public class MainActivity extends BaseActivity {
         private void report(String stage, String detail, String filename) throws Exception {
             publishProgress(new JSONObject().put("stage", stage).put("detail", detail)
                     .put("completed", completed).put("total", batch.size()).put("filename", filename)
-                    .put("bytes", bytes).put("seconds", Math.max(1, (SystemClock.elapsedRealtime() - started) / 1000)));
+                    .put("fileProgress", fileProgress).put("bytes", bytes).put("seconds", Math.max(1, (SystemClock.elapsedRealtime() - started) / 1000)));
         }
         @Override protected Void doInBackground(Void... args) {
             try {
@@ -284,20 +285,45 @@ public class MainActivity extends BaseActivity {
                 GooglePhotosClient client = AuthenticationManager.authorize(MainActivity.this);
                 for (File file : batch) {
                     if (stopRequested) break;
+                    final File currentFile = file;
+                    fileProgress = 0;
                     stage = "Upload " + file.getName();
                     report("uploading", "Sending " + (completed + 1) + " of " + batch.size(), file.getName());
                     long size = file.length();
-                    client.httpPhotoPost(file);
+                    client.httpPhotoPost(file, new GooglePhotosClient.UploadControl() {
+                        @Override public boolean isCancelled() { return stopRequested; }
+                        @Override public void progress(long sent, long total, long elapsed) throws Exception {
+                            fileProgress = (int) (sent * 100 / total);
+                            report("uploading", String.format(java.util.Locale.US, "%d%% · %.2f MB/s", fileProgress,
+                                    sent * 1000.0 / Math.max(1, elapsed) / 1048576), currentFile.getName());
+                        }
+                        @Override public void recoverConnection() throws java.io.IOException {
+                            wifiKeeper.setTransferActive(false);
+                            try {
+                                runOnUiThread(new Runnable() { @Override public void run() { wifiKeeper.refresh(); } });
+                                long deadline = SystemClock.elapsedRealtime() + 15000;
+                                while (!stopRequested && !connected() && SystemClock.elapsedRealtime() < deadline) Thread.sleep(250);
+                                if (stopRequested) throw new java.io.InterruptedIOException("Upload stopped");
+                                if (!connected()) throw new GooglePhotosClient.UploadFailure("Wi-Fi disconnected. Reconnect and retry.");
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                throw new java.io.InterruptedIOException("Upload stopped");
+                            } finally { wifiKeeper.setTransferActive(true); }
+                        }
+                    });
                     // Record a completed request even if stopping was requested during transport.
                     if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_DELETE_AFTER_UPLOAD, false))
                         file.delete();
                     else UploadRecordDatabase.getInstance().addFile(file);
-                    bytes += size; completed++;
+                    bytes += size; completed++; fileProgress = 0;
                     report("uploading", "Uploaded " + completed + " of " + batch.size(), file.getName());
                 }
             } catch (Exception e) {
-                error = stage + ": " + UploadErrors.describe(e);
-                Logger.error(error + " [" + e.getClass().getSimpleName() + "]");
+                if (stopRequested) Logger.info("Upload stopped between blocks");
+                else {
+                    error = stage + ": " + UploadErrors.describe(e);
+                    Logger.error(error + " [" + e.getClass().getSimpleName() + "]");
+                }
             } finally {
                 wifiKeeper.setTransferActive(false);
             }
@@ -313,7 +339,13 @@ public class MainActivity extends BaseActivity {
             status(error != null ? "error" : "done", error != null ? error :
                     stopRequested ? "Stopped" : "Complete",
                     completed, batch.size(), "", bytes, started);
-            refresh();
+            if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_DELETE_AFTER_UPLOAD, false)) refresh();
+            else {
+                List<File> pending = new ArrayList<>(photos);
+                UploadRecordDatabase.getInstance().filterFileList(pending);
+                newPhotos.clear(); newPhotos.addAll(pending);
+                publishLibrary();
+            }
         }
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

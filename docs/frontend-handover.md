@@ -63,13 +63,23 @@ a failed request must return before reconnecting. Permission failures are logged
 once per activity. Sony auto-power-off broadcasts are sent only when the required
 power state changes. Locks release when inactive; exiting leaves the radio enabled.
 
-Photo requests default to fixed-length streaming with 16 KB copy buffers and
-`Connection: close`, avoiding chunk framing and stale pooled connections on the
-camera. API 10 limits the streaming length to 2 GB; larger files receive an error.
-`LOG.TXT` records safe request-phase markers without tokens or photo filenames.
-Requests use 15-second connect and 45-second read timeouts. Cancellation is
-cooperative; an in-flight request can delay stopping. Automatic retry after an
-uncertain media creation is intentionally avoided to prevent duplicate uploads.
+Photos use Google's resumable upload protocol with bounded, ordinary buffered
+POST requests. Neither explicit URLConnection streaming API is used. Blocks start
+at 256 KB (or the server-required granularity) and grow toward 2 MB while requests
+remain fast; slow requests and recoveries shrink them. JVM memory headroom also
+limits the cap. HTTPS keep-alive is allowed and drained responses return connections
+to the native pool. Actual reuse depends on the camera and server.
+
+The interface reports accepted-byte progress and throughput. After a batch, upload
+history updates locally; a full card scan runs only if delete-after-upload is enabled. On a network failure
+or HTTP 5xx, at most two recoveries per file reconnect between requests, query the
+server's accepted offset and seek to that offset. Sessions are retained within the
+active upload only, not across app restarts. Media creation is never automatically
+retried after an uncertain result, avoiding duplicate photos. Stop takes effect
+between blocks; an in-flight request can delay it. Requests use 15-second connect
+and 45-second read timeouts. The old native streaming paths are excluded because
+both chunked and fixed-length modes reset the tested camera during photo writes.
+
 Sign-in uses the existing compatible Android HTTP transport; uploads use the
 camera’s default HTTPS transport with normal certificate validation. No generic
 SSL-provider preflight blocks requests. Actual TLS handshake failures are reported
@@ -84,15 +94,25 @@ request latency and negotiated cipher are logged, along with Java-advertised
 protocols where available. Advertised protocols never gate requests, and cipher
 names alone do not establish the negotiated TLS version.
 
-Two optional settings test chunked uploads and 64 KB buffers. Leave both off for
-the default fixed-length/16 KB path. These options apply to ordinary uploads you
-start manually, with normal history and deletion behavior; no automatic test
-photos are created. Compare similar-sized new files, one option at a time.
-`Upload test` log lines record the mode, buffer, bytes, upload duration and bytes
-per second; media creation is confirmed separately. Network/server variation
-means one upload cannot establish the fastest mode. Copy buffer size and HTTP
-chunk size are separate from the TLS record size, which the provider controls.
-Safe `Upload phase` markers help locate failures before a hard reset.
+Settings now offer fresh HTTPS connections per block and a 4 MB block cap for
+manual comparisons; both default off. Old chunked/64 KB test settings are ignored.
+These options affect uploads you start normally; no automatic test photos are
+created. Compare similar-sized new files, changing one option at a time.
+
+`Upload timing` logs separate connection setup, file copying and response time.
+`Upload block accepted` logs block size, duration, accepted offset and throughput;
+`Upload bytes complete` reports total byte-upload throughput. Media creation is
+confirmed separately. No tokens, session URLs or photo filenames enter these
+measurement lines. Measurements include request overhead and must be repeated
+on the camera to establish a practical speed ceiling. TLS record sizes are chosen
+by the provider, independently of resumable block size.
+
+An observed ADB transfer of 10 MiB of generated zeros took 16.305 seconds
+(0.613 MiB/s) on the connected camera. This is a camera-to-PC transport reference;
+ADB overhead, TLS work and Google server behavior prevent treating it as an upload
+speed ceiling. No photo data was used in this benchmark.
+
+See [Google's protocol documentation](https://developers.google.com/photos/library/guides/resumable-uploads).
 
 ## Validation
 
@@ -103,14 +123,15 @@ node tests/navigation.test.js
 bash tests/check-ui.sh
 ```
 
-JUnit covers capture dates, partial file reads, API response validation, safe
-errors, including TLS handshake causes. Browser checks cover all five screens at 854×480,
+JUnit covers capture dates, cache invalidation, partial reads, resumable block
+alignment and byte integrity, lost acknowledgements, cancellation, trusted session
+URLs, API response validation and safe errors. Browser checks cover all five screens at 854×480,
 424×240 and 640×480, including full-height sizing and control bounds. These tests
 do not replace camera checks for keys, database access, Wi-Fi, login or uploads.
 
 ## Installing version 2.0
 
-Version 2.0 now uses version code 14. `-PcameraSideBySide` builds package
+Version 2.0 now uses version code 15. `-PcameraSideBySide` builds package
 `org.bostwickenator.googlephotos.v2`, preserving the installed official package.
 The named test APK is `app/build/outputs/apk/debug/stg-uploader-2.0-camera-test.apk`.
 Run `bash scripts/deploy-camera.sh` manually to deploy to 192.168.2.9.

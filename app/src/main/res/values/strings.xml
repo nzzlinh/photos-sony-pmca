@@ -30,6 +30,6 @@
     <string name="upload_raw">Upload RAW files</string>
     <string name="check_https">Check HTTPS</string>
     <string name="https_check_hint">Tests HTTPS only. No photos sent.</string>
-    <string name="test_chunked_uploads">Test chunked uploads (default: fixed length)</string>
-    <string name="test_large_buffer">Test 64 KB buffer (default: 16 KB)</string>
+    <string name="test_chunked_uploads">Test fresh HTTPS connection per block</string>
+    <string name="test_large_buffer">Test 4 MB block limit (default: 2 MB)</string>
 </resources>

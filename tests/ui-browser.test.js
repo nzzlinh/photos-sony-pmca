@@ -26,7 +26,8 @@
     STG.key('enter'); check(calls[calls.length-1][0] === 'raw', 'settings bridge');
     STG.progress({stage:'connecting',detail:'Connecting to Google Photos...',completed:0,total:21,filename:'',bytes:0,seconds:1});
     STG.key('menu'); check(calls[calls.length-1][0] === 'cancel', 'connection cancellation');
-    STG.progress({stage:'uploading',detail:'Sending photo 2 of 21',completed:1,total:21,filename:'DSC1001.JPG',bytes:12000000,seconds:8});
+    STG.progress({stage:'uploading',detail:'50% · 1.20 MB/s',completed:1,total:21,fileProgress:50,filename:'DSC1001.JPG',bytes:12000000,seconds:8});
+    check(Math.abs(parseFloat(document.getElementById('upload-progress-bar').style.width) - 1.5 / 21 * 100) < 0.01, 'accepted-byte progress includes the active file');
     check(document.getElementById('upload-filename').textContent === 'DSC1001.JPG', 'active filename');
     STG.progress({stage:'error',detail:'Connection failed',completed:1,total:21,filename:'',bytes:12000000,seconds:8});
     STG.key('enter');

@@ -130,7 +130,7 @@
             text('upload-title', data.stage === 'error' ? 'Upload failed' : terminal ? 'Complete' : stopping ? 'Stopping' : 'Uploading');
             text('upload-filename', data.filename || (terminal ? data.completed + ' / ' + data.total : 'Current request'));
             text('upload-status-text', data.detail);
-            el('upload-progress-bar').style.width = (data.total ? data.completed / data.total * 100 : 0) + '%';
+            el('upload-progress-bar').style.width = (data.total ? (data.completed + (data.fileProgress || 0) / 100) / data.total * 100 : 0) + '%';
             el('upload-control').setAttribute('data-action', terminal ? 'menu' : 'cancel');
             text('upload-control', terminal ? 'OK: Menu' : stopping ? 'Stopping…' : 'Menu: Stop');
         }

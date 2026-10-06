@@ -39,8 +39,8 @@ public class SettingsActivity extends BaseActivity {
         setupCheckbox(R.id.checkBoxDeleteAfterUpload, SETTING_DELETE_AFTER_UPLOAD, false);
         setupCheckbox(R.id.checkBoxUploadVideos, SETTING_UPLOAD_VIDEOS, false);
         setupCheckbox(R.id.checkBoxUploadRaw, SETTING_UPLOAD_RAW, true);
-        setupCheckbox(R.id.checkBoxTestChunked, "upload_test_chunked", false);
-        setupCheckbox(R.id.checkBoxTestLargeBuffer, "upload_test_large_buffer", false);
+        setupCheckbox(R.id.checkBoxTestChunked, "upload_fresh_connections", false);
+        setupCheckbox(R.id.checkBoxTestLargeBuffer, "upload_large_blocks", false);
         final View buttonHttps = findViewById(R.id.buttonHttpsCheck);
         final TextView resultHttps = (TextView) findViewById(R.id.textHttpsCheck);
         buttonHttps.setOnClickListener(new View.OnClickListener() {

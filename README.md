@@ -21,7 +21,7 @@ bash gradlew :app:lint
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
 JUnit tests cover capture dates, 3,000-file cache reuse and invalidation, media
-filtering, upload integrity, response validation and safe errors. Camera behavior still needs hardware testing.
+filtering, resumable upload integrity/recovery, response validation and safe errors. Camera behavior still needs hardware testing.
 
 Create the ignored file
 `app/src/main/java/org/bostwickenator/googlephotos/AuthCreds.java`:
@@ -45,6 +45,15 @@ provider supports it. A disposable private date index reuses unchanged photos
 on later scans, including after restarting the app. New or changed files are
 indexed again; missing dates and corrupt caches are retried. Scan timings and
 cache/metadata counters are recorded in `PRIVATE/STG/LOG.TXT` for camera profiling.
+
+## Upload performance
+
+Uploads use bounded resumable requests through the native HTTPS path, avoiding
+the streaming paths active during observed camera resets. Adaptive blocks grow
+from 256 KB toward 2 MB, allow connection reuse and report accepted-byte progress.
+Logs separate connection, copying and response timings. Settings → More provides
+optional fresh connections and a 4 MB cap for manual comparison. Actual throughput
+and firmware stability require camera measurements.
 
 ## Camera UI
 
