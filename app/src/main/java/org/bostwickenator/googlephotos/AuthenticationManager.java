@@ -13,7 +13,7 @@ import com.github.ma1co.pmcademo.app.Logger;
 import com.google.api.client.auth.oauth2.BearerToken;
 import com.google.api.client.auth.oauth2.ClientParametersAuthentication;
 import com.google.api.client.auth.oauth2.Credential;
-import com.google.api.client.extensions.android.http.AndroidHttp;
+import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.http.GenericUrl;
 import com.google.api.client.json.jackson2.JacksonFactory;
 import com.sony.scalar.sysutil.ScalarInput;
@@ -40,17 +40,24 @@ class AuthenticationManager {
 
     private static OAuthManager.OAuthFuture<Credential> future;
 
+    static void resetAuthorization() throws IOException {
+        File file = FileGetter.getFile("C.DAT");
+        if (file != null && file.exists() && !file.delete()) throw new IOException("Unable to reset saved sign-in");
+        authenticatedClient = null;
+    }
+
     /** Authorizes the installed application to access user's protected data. */
     public static GooglePhotosClient authorize(FragmentActivity context) throws Exception {
 
         if(authenticatedClient != null){
+            authenticatedClient.refreshAuthorization();
             return authenticatedClient;
         }
 
         FileCredentialStore credentialStore = new FileCredentialStore(FileGetter.getFile("C.DAT"), new JacksonFactory());
         AuthorizationFlow.Builder builder = new AuthorizationFlow.Builder(
                 BearerToken.authorizationHeaderAccessMethod(),
-                AndroidHttp.newCompatibleTransport(),
+                new NetHttpTransport.Builder().setSslSocketFactory(TlsSupport.create()).build(),
                 new JacksonFactory(),
                 new GenericUrl("https://www.googleapis.com/oauth2/v4/token"),
                 new ClientParametersAuthentication(CLIENT_ID, CLIENT_SECRET),

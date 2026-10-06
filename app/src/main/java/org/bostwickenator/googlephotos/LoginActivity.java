@@ -66,12 +66,14 @@ public class LoginActivity extends BaseActivity {
         protected void onPostExecute(Void aVoid) {
             super.onPostExecute(aVoid);
             if(googlePhotosClient != null) {
-                startActivity(new Intent(LoginActivity.this, MainActivity.class));
+                startActivity(new Intent(LoginActivity.this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                 finish();
             }
             if(exception != null) {
-                Logger.error(exception.toString());
-                setErrorState(R.string.loginFailed);
+                Logger.error("Sign-in: " + UploadErrors.describe(exception));
+                progress.setVisibility(View.GONE);
+                labelLoginState.setText(UploadErrors.describe(exception));
                 buttonLogin.setVisibility(View.VISIBLE);
             }
         }

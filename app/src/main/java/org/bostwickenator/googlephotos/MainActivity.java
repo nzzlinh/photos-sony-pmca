@@ -1,6 +1,8 @@
 package org.bostwickenator.googlephotos;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.pm.PackageManager;
 import android.content.Context;
 import android.content.Intent;
@@ -13,6 +15,8 @@ import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.StatFs;
+import android.os.SystemClock;
+import android.os.PowerManager;
 import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowManager;
@@ -43,11 +47,24 @@ public class MainActivity extends BaseActivity {
     private boolean loaded;
     private boolean destroyed;
     private boolean permissionAsked;
+    private boolean foreground;
+    private WifiKeeper wifiKeeper;
+    private PowerManager.WakeLock awake;
+    private PhotoDates photoDates = new PhotoDates();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        wifiKeeper = new WifiKeeper(this, new Runnable() {
+            @Override public void run() {
+                try { send("network", new JSONObject().put("wifi", connected())); }
+                catch (Exception e) { Logger.error("Unable to update Wi-Fi status"); }
+            }
+        });
+        awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "STGUploader:active");
+        awake.setReferenceCounted(false);
         web = new WebView(this);
         web.setBackgroundColor(0xff121214);
         web.getSettings().setJavaScriptEnabled(true);
@@ -84,7 +101,7 @@ public class MainActivity extends BaseActivity {
         try {
             send("progress", new JSONObject().put("stage", stage).put("detail", detail)
                     .put("completed", completed).put("total", total).put("filename", filename)
-                    .put("bytes", bytes).put("seconds", Math.max(1, (System.currentTimeMillis() - started) / 1000)));
+                    .put("bytes", bytes).put("seconds", Math.max(1, (SystemClock.elapsedRealtime() - started) / 1000)));
         } catch (Exception e) { Logger.error("Unable to update upload display"); }
     }
     private boolean connected() {
@@ -105,6 +122,7 @@ public class MainActivity extends BaseActivity {
         AppInit.initApp();
         send("loading", new JSONObject());
         scanner = new AsyncTask<Void, Void, List<File>>() {
+            private PhotoDates dates;
             @Override protected List<File> doInBackground(Void... args) {
                 List<File> files = FilesystemScanner.getJpegsOnExternalStorage();
                 if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true))
@@ -114,12 +132,14 @@ public class MainActivity extends BaseActivity {
                 Collections.sort(files, new Comparator<File>() {
                     @Override public int compare(File a, File b) { return a.getAbsolutePath().compareTo(b.getAbsolutePath()); }
                 });
+                dates = PhotoDates.read(MainActivity.this, files);
                 return files;
             }
             @Override protected void onPostExecute(List<File> files) {
                 scanner = null;
                 if (destroyed) return;
                 photos.clear(); photos.addAll(files);
+                photoDates = dates;
                 List<File> pending = new ArrayList<>(files);
                 UploadRecordDatabase.getInstance().filterFileList(pending);
                 newPhotos.clear(); newPhotos.addAll(pending);
@@ -133,12 +153,14 @@ public class MainActivity extends BaseActivity {
             for (int i = 0; i < photos.size(); i++) {
                 File file = photos.get(i);
                 files.put(new JSONObject().put("id", i).put("name", file.getName())
-                        .put("size", file.length()).put("synced", !newPhotos.contains(file)));
+                        .put("size", file.length()).put("synced", !newPhotos.contains(file))
+                        .put("today", PhotoDates.sameDay(photoDates.captures.get(file), photoDates.latest)));
             }
             SettingsStore settings = SettingsStore.getSettingsStore();
             JSONObject data = new JSONObject().put("files", files)
                     .put("raw", settings.getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true))
-                    .put("keepAlive", settings.getBoolean("wifi_keep_alive", false)).put("wifi", connected());
+                    .put("keepAlive", settings.getBoolean("wifi_keep_alive", true)).put("wifi", connected())
+                    .put("photoDate", photoDates.latest.isEmpty() ? "" : photoDates.latest.substring(0, 10));
             StatFs storage = new StatFs(android.os.Environment.getExternalStorageDirectory().getPath());
             data.put("freeGb", (double) storage.getAvailableBlocks() * storage.getBlockSize() / 1073741824.0);
             Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -146,7 +168,7 @@ public class MainActivity extends BaseActivity {
             int scale = battery == null ? -1 : battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
             data.put("battery", level < 0 || scale <= 0 ? -1 : level * 100 / scale);
             send("library", data);
-        } catch (Exception e) { status("error", "Unable to read camera storage", 0, 0, "", 0, System.currentTimeMillis()); }
+        } catch (Exception e) { status("error", "Unable to read camera storage", 0, 0, "", 0, SystemClock.elapsedRealtime()); }
     }
 
     public final class UiBridge {
@@ -168,8 +190,23 @@ public class MainActivity extends BaseActivity {
                         if (upload != null || scanner != null) return;
                         SettingsStore settings = SettingsStore.getSettingsStore();
                         String key = "raw".equals(name) ? SettingsActivity.SETTING_UPLOAD_RAW : "wifi_keep_alive";
-                        settings.putBoolean(key, !settings.getBoolean(key, "raw".equals(name)));
+                        settings.putBoolean(key, !settings.getBoolean(key, true));
+                        updateConnection();
                         refresh();
+                    } else if ("signin".equals(name) && upload == null) {
+                        new AlertDialog.Builder(MainActivity.this).setTitle("Sign in again?")
+                                .setMessage("Replace saved Google sign-in? Photo history is kept.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Sign in", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface dialog, int which) {
+                                        try {
+                                            AuthenticationManager.resetAuthorization();
+                                            startActivity(new Intent(MainActivity.this, LoginActivity.class));
+                                        } catch (Exception e) {
+                                            status("error", "Unable to reset sign-in. Check card storage.", 0, 0, "", 0, SystemClock.elapsedRealtime());
+                                        }
+                                    }
+                                }).show();
                     } else if ("legacySettings".equals(name)) {
                         if (upload == null) startActivity(new Intent(MainActivity.this, SettingsActivity.class));
                     } else if ("wifi".equals(name)) {
@@ -181,8 +218,9 @@ public class MainActivity extends BaseActivity {
                         }
                     } else if ("upload".equals(name) && upload == null && scanner == null) {
                         List<File> batch = new ArrayList<>();
-                        if ("new".equals(argument)) {
-                            for (File file : photos) if (newPhotos.contains(file)) batch.add(file);
+                        if ("today".equals(argument)) {
+                            for (File file : photos) if (newPhotos.contains(file) &&
+                                    PhotoDates.sameDay(photoDates.captures.get(file), photoDates.latest)) batch.add(file);
                         } else {
                             try {
                                 JSONArray ids = new JSONArray(argument);
@@ -194,7 +232,7 @@ public class MainActivity extends BaseActivity {
                                 }
                             } catch (Exception e) { return; }
                         }
-                        if (batch.isEmpty()) { status("error", "No photos selected", 0, 0, "", 0, System.currentTimeMillis()); return; }
+                        if (batch.isEmpty()) { status("error", "No photos selected", 0, 0, "", 0, SystemClock.elapsedRealtime()); return; }
                         upload = new UploadTask(batch);
                         upload.execute();
                     }
@@ -207,27 +245,37 @@ public class MainActivity extends BaseActivity {
         volatile boolean stopRequested;
         int completed;
         long bytes;
-        long started = System.currentTimeMillis();
+        long started = SystemClock.elapsedRealtime();
         String error;
+        String stage = "Network";
         UploadTask(List<File> files) { batch = files; }
         @Override protected void onPreExecute() {
-            setAutoPowerOffMode(false);
+            updateConnection();
+            wifiKeeper.refresh();
             status("connecting", "Checking network...", 0, batch.size(), "", 0, started);
         }
         private void report(String stage, String detail, String filename) throws Exception {
             publishProgress(new JSONObject().put("stage", stage).put("detail", detail)
                     .put("completed", completed).put("total", batch.size()).put("filename", filename)
-                    .put("bytes", bytes).put("seconds", Math.max(1, (System.currentTimeMillis() - started) / 1000)));
+                    .put("bytes", bytes).put("seconds", Math.max(1, (SystemClock.elapsedRealtime() - started) / 1000)));
         }
         @Override protected Void doInBackground(Void... args) {
             try {
-                if (!connected()) throw new java.io.IOException("No network connection");
+                if (!connected()) {
+                    report("connecting", "Reconnecting Wi-Fi...", "");
+                    long deadline = SystemClock.elapsedRealtime() + 15000;
+                    while (!stopRequested && !connected() && SystemClock.elapsedRealtime() < deadline)
+                        Thread.sleep(250);
+                }
                 if (stopRequested) return null;
-                report("connecting", "Connecting to Google Photos...", "");
+                if (!connected()) throw new GooglePhotosClient.UploadFailure("Wi-Fi disconnected. Open Wi-Fi settings and reconnect.");
+                stage = "Sign-in";
+                report("connecting", "Signing in...", "");
                 GooglePhotosClient client = AuthenticationManager.authorize(MainActivity.this);
                 for (File file : batch) {
                     if (stopRequested) break;
-                    report("uploading", "Sending photo " + (completed + 1) + " of " + batch.size(), file.getName());
+                    stage = "Upload " + file.getName();
+                    report("uploading", "Sending " + (completed + 1) + " of " + batch.size(), file.getName());
                     long size = file.length();
                     client.httpPhotoPost(file);
                     // Record a completed request even if stopping was requested during transport.
@@ -238,8 +286,8 @@ public class MainActivity extends BaseActivity {
                     report("uploading", "Uploaded " + completed + " of " + batch.size(), file.getName());
                 }
             } catch (Exception e) {
-                error = "Upload failed. Check Wi-Fi and account, then retry.";
-                Logger.error(e.getClass().getSimpleName());
+                error = stage + ": " + UploadErrors.describe(e);
+                Logger.error(error + " [" + e.getClass().getSimpleName() + "]");
             }
             return null;
         }
@@ -248,9 +296,9 @@ public class MainActivity extends BaseActivity {
         }
         @Override protected void onPostExecute(Void result) {
             upload = null;
-            setAutoPowerOffMode(true);
+            updateConnection();
             status(error != null ? "error" : "done", error != null ? error :
-                    stopRequested ? "Stopped. Completed uploads were saved." : "Upload complete.",
+                    stopRequested ? "Stopped" : "Complete",
                     completed, batch.size(), "", bytes, started);
             refresh();
         }
@@ -278,7 +326,29 @@ public class MainActivity extends BaseActivity {
         if (loaded) web.loadUrl("javascript:STG.key('menu')");
         else super.onBackPressed();
     }
-    @Override protected void onResume() { super.onResume(); if (loaded) refresh(); }
+    private void updateConnection() {
+        boolean keep = !destroyed && (upload != null || (foreground &&
+                SettingsStore.getSettingsStore().getBoolean("wifi_keep_alive", true)));
+        if (keep) {
+            wifiKeeper.start();
+            if (!awake.isHeld()) {
+                try { awake.acquire(); }
+                catch (SecurityException e) { Logger.error("Keep-alive wake lock permission denied"); }
+            }
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            wifiKeeper.stop();
+            if (awake.isHeld()) awake.release();
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        setAutoPowerOffMode(!keep);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        updateConnection();
+        if (loaded) refresh();
+    }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == 1) {
@@ -288,12 +358,13 @@ public class MainActivity extends BaseActivity {
     }
     @Override protected void onStop() {
         super.onStop();
+        foreground = false;
         if (upload != null) upload.stopRequested = true;
-        if (isFinishing() && !SettingsStore.getSettingsStore().getBoolean("wifi_keep_alive", false))
-            ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).setWifiEnabled(false);
+        updateConnection();
     }
     @Override protected void onDestroy() {
         destroyed = true;
+        updateConnection();
         if (upload != null) upload.stopRequested = true;
         if (scanner != null) scanner.cancel(false);
         web.destroy();

@@ -20,8 +20,8 @@ bash gradlew :app:lint
 ```
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
-No unit tests are currently checked in; the unit-test task alone does not
-validate camera behavior.
+JUnit tests cover capture dates, upload integrity, response validation and safe
+errors. Camera behavior still needs hardware testing.
 
 Create the ignored file
 `app/src/main/java/org/bostwickenator/googlephotos/AuthCreds.java`:
@@ -40,8 +40,9 @@ locally before testing login and uploads. Do not commit credentials.
 
 ## Camera UI
 
-The landscape interface opens directly to Smart Sync, Manual Selector, and
-Upload Settings. Use the D-pad to navigate and center/OK to activate. In the
+The interface opens directly to Sync Today, Select Photos, and Settings.
+Sync Today uses the latest capture date in the camera photo database and skips
+already uploaded files; it never uses the camera current-time API. Use the D-pad to navigate and center/OK to activate. In the
 gallery, OK toggles a photo, Fn selects new files, and C1 changes the filter;
 focus the Upload action to send your selection. Menu returns or requests a stop.
 

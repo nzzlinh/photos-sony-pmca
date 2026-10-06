@@ -5,15 +5,19 @@
     STG.storageDenied(); STG.key('enter');
     check(calls.length === 0, 'denied storage must not start uploads');
     check(document.getElementById('library-count').textContent === 'STORAGE PERMISSION REQUIRED', 'storage denial guidance');
-    for (i = 0; i < 29; i++) files.push({id:i,name:'DSC' + (1000+i) + (i % 3 ? '.JPG' : '.ARW'),size:12000000,synced:i % 4 === 0});
-    STG.library({files:files,raw:true,keepAlive:false,freeGb:12.4,wifi:true,battery:82});
+    for (i = 0; i < 29; i++) files.push({id:i,name:'DSC' + (1000+i) + (i % 3 ? '.JPG' : '.ARW'),size:12000000,synced:i % 4 === 0,today:i < 12});
+    STG.library({files:files,raw:true,keepAlive:true,freeGb:12.4,wifi:true,battery:82,photoDate:"2026-10-06"});
+    check(document.getElementById('sync-title').textContent === 'Sync Today (9)', 'sync today skips synced and older files');
+    STG.key('enter'); check(calls[calls.length-1][1] === 'today', 'sync today action');
+    STG.network({wifi:false}); check(document.getElementById('wifi').textContent === 'Wi-Fi OFF', 'live Wi-Fi status');
+    STG.network({wifi:true});
     STG.key('right'); STG.key('enter');
     check(document.getElementById('gallery-grid').children.length === 12, 'gallery page limit');
-    STG.key('enter'); check(document.getElementById('selection-count').textContent.indexOf('Selected: 1') === 0, 'toggle selection');
-    STG.key('fn'); check(document.getElementById('selection-count').textContent.indexOf('Selected: 21') === 0, 'select all new');
+    STG.key('enter'); check(document.getElementById('selection-count').textContent === '1 selected', 'toggle selection');
+    STG.key('fn'); check(document.getElementById('selection-count').textContent === '21 selected', 'select all new');
     document.getElementById('start-upload').click();
     check(calls[calls.length-1][0] === 'upload' && JSON.parse(calls[calls.length-1][1]).length === 21, 'selected batch bridge');
-    STG.key('filter'); check(document.getElementById('filter-label').textContent === 'NEW ONLY', 'filter shortcut');
+    STG.key('filter'); check(document.getElementById('filter-label').textContent === 'NEW', 'filter shortcut');
     document.querySelector('[data-action="next"]').click();
     check(document.getElementById('gallery-grid').children.length === 9, 'partial final page');
     document.querySelector('[data-action="previous"]').click();
@@ -31,7 +35,7 @@
     STG.key('right'); STG.key('enter'); STG.key('down'); STG.key('fn');
     check(document.getElementById('empty-gallery').style.display === 'block', 'empty gallery');
     STG.key('menu');
-    STG.library({files:files,raw:true,keepAlive:false,freeGb:12.4,wifi:true,battery:82});
+    STG.library({files:files,raw:true,keepAlive:true,freeGb:12.4,wifi:true,battery:82,photoDate:"2026-10-06"});
     if (window.location.search.indexOf('gallery') >= 0) { STG.key('right'); STG.key('enter'); }
     if (window.location.search.indexOf('settings') >= 0) { STG.key('down'); STG.key('enter'); }
     if (window.location.search.indexOf('connecting') >= 0) STG.progress({stage:'connecting',detail:'Connecting to Google Photos...',completed:0,total:21,filename:'',bytes:0,seconds:1});
@@ -40,6 +44,7 @@
     STG.resize();
     var bounds = document.getElementById('app').getBoundingClientRect();
     check(bounds.left >= -1 && bounds.top >= -1 && bounds.right <= window.innerWidth + 1 && bounds.bottom <= window.innerHeight + 1, 'whole app fits actual viewport');
+    check(Math.abs(bounds.height - window.innerHeight) <= 1 && Math.abs(bounds.width - window.innerWidth) <= 1, 'no letterboxing');
     var controls = document.querySelectorAll('.screen.active button'), rect;
     for (i = 0; i < controls.length; i++) {
         rect = controls[i].getBoundingClientRect();

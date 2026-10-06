@@ -9,42 +9,39 @@
 </head>
 <body>
 <div id="app">
-    <div id="status-bar"><b>STG-SYNC</b><span id="storage">SD: —</span><span class="status-right"><span id="wifi">NETWORK —</span><span id="battery">BAT —</span><span id="clock">--:--</span></span></div>
-    <main>
+    <div id="status-bar"><b>STG-SYNC</b><span id="storage">SD —</span><span class="status-right"><span id="wifi">Wi-Fi —</span><span id="battery">—</span></span></div>
+    <main id="main">
         <section id="screen-menu" class="screen active">
-            <div class="eyebrow">YOUR CAMERA. YOUR CLOUD.</div>
-            <h1>Ready when you are.</h1><p class="subtitle">Choose your photos. Keep your memories moving.</p>
             <div class="menu-grid">
-                <button id="quick-sync-unuploaded" data-action="quick"><span class="number">01 / AUTO</span><strong id="smart-title">Smart Sync New</strong><small>Auto-upload unuploaded photos.</small><span class="card-arrow">↗</span></button>
-                <button id="nav-gallery" data-action="gallery"><span class="number">02 / SELECT</span><strong>Manual Selector</strong><small>Browse your card. Pick what matters.</small><span class="card-arrow">↗</span></button>
-                <button id="nav-settings" data-action="settings"><span class="number">03 / CONFIGURE</span><strong>Upload Settings</strong><small>Wi-Fi, RAW / JPG, destination.</small><span class="card-arrow">↗</span></button>
-                <button id="exit-app" data-action="exit"><span class="number">04 / SHOOT</span><strong>Exit to Camera</strong><small>Return to shooting mode.</small><span class="card-arrow">↗</span></button>
+                <button id="sync-today" data-action="quick"><strong id="sync-title">Sync Today</strong></button>
+                <button id="nav-gallery" data-action="gallery"><strong>Select Photos</strong></button>
+                <button id="nav-settings" data-action="settings"><strong>Settings</strong></button>
+                <button id="exit-app" data-action="exit"><strong>Exit</strong></button>
             </div>
-            <div class="menu-bottom"><span id="library-count">Reading memory card…</span><span>[D-PAD] Navigate &nbsp; [OK] Open</span></div>
+            <div class="menu-bottom"><span id="library-count">Reading card…</span><span id="photo-date">Photo date —</span></div>
         </section>
         <section id="screen-gallery" class="screen">
-            <div class="section-heading"><div class="eyebrow">MANUAL SELECTOR</div><h1>Your photos, your choice.</h1><span id="selection-count">Selected: 0 / 0</span></div>
-            <div class="gallery-meta"><span id="filter-label">SHOW ALL</span><span id="page-label">PAGE 1 / 1</span></div>
-            <div id="gallery-grid"></div><p id="empty-gallery">No photos on this card.</p>
+            <div class="section-heading"><h1>Photos</h1><span id="selection-count">0 selected</span></div>
+            <div class="gallery-meta"><span id="filter-label">ALL</span><span id="page-label">1 / 1</span></div>
+            <div id="gallery-grid"></div><p id="empty-gallery">No photos</p>
             <div class="gallery-footer">
-                <button data-action="menu">[MENU] Back</button><button id="fn-select-unuploaded" data-action="select-new">[Fn] Select new</button><button id="toggle-filter" data-action="filter">[C1] Filter</button><button data-action="previous">‹ Prev</button><button data-action="next">Next ›</button><button id="start-upload" data-action="selected-upload">Upload →</button>
+                <button data-action="menu">Menu</button><button id="fn-select-unuploaded" data-action="select-new">Fn: New</button><button id="toggle-filter" data-action="filter">C1: Filter</button><button data-action="previous">‹</button><button data-action="next">›</button><button id="start-upload" data-action="selected-upload">Upload</button>
             </div>
-            <div class="hint">[OK] Toggle photo selection · Focus Upload and press [OK] to send</div>
         </section>
         <section id="screen-settings" class="screen">
-            <div class="eyebrow">UPLOAD SETTINGS</div><h1>Make it your workflow.</h1><p class="subtitle">Saved on your memory card.</p>
+            <h1>Settings</h1>
             <div class="settings-list">
-                <button data-action="raw"><strong>Upload RAW Files (.ARW)</strong><span id="raw-state">ON</span><small>JPEG photos are always included.</small></button>
-                <button data-action="keepAlive"><strong>Wi-Fi Keep-Alive</strong><span id="keepalive-state">DISABLED</span><small>Keep Wi-Fi enabled when exiting the app.</small></button>
-                <button data-action="provider"><strong>Cloud Service Provider</strong><span>GOOGLE PHOTOS</span><small>Current destination · Rclone support is planned.</small></button>
+                <button data-action="raw"><strong>RAW (.ARW)</strong><span id="raw-state">ON</span></button>
+                <button data-action="keepAlive"><strong>Wi-Fi Keep-Alive</strong><span id="keepalive-state">ON</span></button>
+                <button data-action="signin"><strong>Google Photos</strong><span>Sign in</span></button>
             </div>
-            <div class="settings-footer"><button data-action="menu">[MENU] Back</button><button data-action="wifi">Wi-Fi settings</button><button data-action="legacySettings">More options</button></div>
+            <div class="settings-footer"><button data-action="menu">Menu</button><button data-action="wifi">Wi-Fi</button><button data-action="legacySettings">More</button></div>
         </section>
         <section id="screen-connecting" class="screen modal-screen">
-            <div class="modal"><div class="eyebrow">GETTING READY</div><h1>Connecting</h1><p id="connecting-status-detail">Checking network…</p><div class="track"><div id="connecting-progress-bar"></div></div><p class="subtitle">Your photos stay on the card.</p><button data-action="cancel">[MENU] Cancel Connection</button></div>
+            <div class="modal"><h1>Connecting</h1><p id="connecting-status-detail">Checking Wi-Fi…</p><div class="track"><div id="connecting-progress-bar"></div></div><button data-action="cancel">Menu: Cancel</button></div>
         </section>
         <section id="screen-uploading" class="screen modal-screen">
-            <div class="modal upload-modal"><div class="eyebrow">CAMERA → CLOUD</div><h1 id="upload-title">Uploading your memories.</h1><div id="upload-filename">—</div><p id="upload-status-text" role="status">Preparing upload…</p><div class="track"><div id="upload-progress-bar"></div></div><div class="telemetry"><span id="transferred-bytes">0 MB completed</span><span id="upload-speed">Average —</span><span id="remaining-time">ETA —</span></div><p class="subtitle" id="upload-note">Progress updates after each file completes.</p><button id="upload-control" data-action="cancel">[MENU] Cancel Upload</button></div>
+            <div class="modal"><h1 id="upload-title">Uploading</h1><div id="upload-filename">—</div><p id="upload-status-text" role="status">Preparing…</p><div class="track"><div id="upload-progress-bar"></div></div><button id="upload-control" data-action="cancel">Menu: Stop</button></div>
         </section>
     </main>
     <div id="notice" role="status"></div>

@@ -2,7 +2,7 @@
 (function () {
     var files = [], selected = {}, onlyNew = false, page = 0, screen = 'menu';
     var focusIndex = 0, items = [], busy = false, terminal = false, noticeTimer = null;
-    var pageSize = 12, gridCount = 0, ready = false, storageBlocked = false;
+    var pageSize = 12, gridCount = 0, ready = false, storageBlocked = false, photoDate = "";
     function el(id) { return document.getElementById(id); }
     function text(id, value) { el(id).textContent = value; }
     function bridge(action, argument) {
@@ -48,7 +48,7 @@
     function renderGallery() {
         var filtered = visibleFiles(), pages = Math.max(1, Math.ceil(filtered.length / pageSize));
         page = Math.max(0, Math.min(page, pages - 1));
-        var grid = el('gallery-grid'), i, file, tile, badge, marker, title, detail;
+        var grid = el('gallery-grid'), i, file, tile, badge, marker, title;
         while (grid.firstChild) grid.removeChild(grid.firstChild);
         gridCount = Math.min(pageSize, Math.max(0, filtered.length - page * pageSize));
         for (i = 0; i < gridCount; i++) {
@@ -59,15 +59,14 @@
             badge = document.createElement('span'); badge.className = 'badge';
             badge.textContent = file.name.substring(file.name.lastIndexOf('.') + 1).toUpperCase();
             marker = document.createElement('span'); marker.className = 'marker';
-            marker.textContent = selected[file.id] ? 'SELECTED' : file.synced ? 'SYNCED' : '● NEW';
+            marker.textContent = selected[file.id] ? '✓' : file.synced ? 'SYNCED' : 'NEW';
             title = document.createElement('strong'); title.textContent = file.name;
-            detail = document.createElement('small'); detail.textContent = (file.size / 1048576).toFixed(1) + ' MB';
-            tile.appendChild(badge); tile.appendChild(marker); tile.appendChild(title); tile.appendChild(detail); grid.appendChild(tile);
+            tile.appendChild(badge); tile.appendChild(marker); tile.appendChild(title); grid.appendChild(tile);
         }
-        text('selection-count', 'Selected: ' + selectionCount() + ' / ' + files.length);
-        text('filter-label', onlyNew ? 'NEW ONLY' : 'SHOW ALL'); text('page-label', 'PAGE ' + (page + 1) + ' / ' + pages);
+        text('selection-count', selectionCount() + ' selected');
+        text('filter-label', onlyNew ? 'NEW' : 'ALL'); text('page-label', (page + 1) + ' / ' + pages);
         el('empty-gallery').style.display = gridCount ? 'none' : 'block';
-        text('empty-gallery', onlyNew ? 'All photos are synced. Press [C1] to show all.' : ready ? 'No supported photos on this card.' : 'Reading memory card…');
+        text('empty-gallery', onlyNew ? 'No new photos' : ready ? 'No photos' : 'Reading card…');
         collect();
     }
     function uploadSelected() {
@@ -80,7 +79,7 @@
     function action(name, node) {
         if (busy && name !== 'cancel') return;
         var i, oldIndex = focusIndex;
-        if (name === 'quick') { if (ready) bridge('upload', 'new'); else notify(storageBlocked ? 'Allow storage permission in Android settings, then reopen the app.' : 'Reading memory card…'); }
+        if (name === 'quick') { if (ready && photoDate) bridge('upload', 'today'); else if (ready) notify('No capture date available. Use Select Photos.'); else notify(storageBlocked ? 'Allow storage permission in Android settings, then reopen the app.' : 'Reading memory card…'); }
         else if (name === 'gallery') { page = 0; show('gallery'); }
         else if (name === 'settings') show('settings');
         else if (name === 'menu') show('menu');
@@ -90,7 +89,6 @@
         else if (name === 'previous') { page--; renderGallery(); }
         else if (name === 'next') { page++; renderGallery(); }
         else if (name === 'selected-upload') uploadSelected();
-        else if (name === 'provider') notify('Google Photos is the existing backend. Rclone will be added later.');
         else if (name === 'cancel') { if (terminal) show('menu'); else bridge('cancel'); }
         else bridge(name);
     }
@@ -103,15 +101,20 @@
             focus(STGNavigation.next(focusIndex, name, items.length, screen === 'menu' ? 2 : screen === 'gallery' ? 4 : 1, screen === 'gallery' ? gridCount : 0));
     }
     function library(data) {
-        var i, newCount = 0, oldIndex = focusIndex;
+        var i, newCount = 0, todayCount = 0, oldIndex = focusIndex;
         files = data.files; selected = {}; ready = true; storageBlocked = false;
-        for (i = 0; i < files.length; i++) if (!files[i].synced) newCount++;
-        text('smart-title', 'Smart Sync New (' + newCount + ')');
-        text('library-count', files.length + ' ON CARD  /  ' + newCount + ' NEW  /  ' + (files.length - newCount) + ' SYNCED');
-        text('storage', 'SD: ' + Number(data.freeGb).toFixed(1) + ' GB FREE');
-        text('wifi', data.wifi ? 'NETWORK CONNECTED' : 'NETWORK OFFLINE');
-        text('battery', data.battery >= 0 ? 'BAT ' + data.battery + '%' : 'BAT —');
-        text('raw-state', data.raw ? 'ON' : 'OFF'); text('keepalive-state', data.keepAlive ? 'ENABLED' : 'DISABLED');
+        photoDate = data.photoDate || '';
+        for (i = 0; i < files.length; i++) if (!files[i].synced) {
+            newCount++;
+            if (files[i].today) todayCount++;
+        }
+        text('sync-title', 'Sync Today (' + todayCount + ')');
+        text('photo-date', photoDate ? 'Photo date ' + photoDate : 'Photo date —');
+        text('library-count', files.length + ' photos · ' + newCount + ' new');
+        text('storage', 'SD ' + Number(data.freeGb).toFixed(1) + ' GB');
+        text('wifi', data.wifi ? 'Wi-Fi ON' : 'Wi-Fi OFF');
+        text('battery', data.battery >= 0 ? data.battery + '%' : '—');
+        text('raw-state', data.raw ? 'ON' : 'OFF'); text('keepalive-state', data.keepAlive ? 'ON' : 'OFF');
         if (screen === 'gallery') renderGallery();
         if (screen === 'settings') focus(oldIndex);
     }
@@ -124,33 +127,24 @@
             text('connecting-status-detail', data.detail);
             el('connecting-progress-bar').style.width = data.detail.indexOf('Google') >= 0 ? '65%' : '20%';
         } else {
-            text('upload-title', data.stage === 'error' ? 'Upload needs attention.' : terminal ? 'Back to making memories.' : stopping ? 'Stopping safely.' : 'Uploading your memories.');
-            text('upload-filename', data.filename || (terminal ? data.completed + ' / ' + data.total + ' files completed' : 'Current request'));
+            text('upload-title', data.stage === 'error' ? 'Upload failed' : terminal ? 'Complete' : stopping ? 'Stopping' : 'Uploading');
+            text('upload-filename', data.filename || (terminal ? data.completed + ' / ' + data.total : 'Current request'));
             text('upload-status-text', data.detail);
             el('upload-progress-bar').style.width = (data.total ? data.completed / data.total * 100 : 0) + '%';
-            var mb = data.bytes / 1048576, average = mb / data.seconds;
-            text('transferred-bytes', mb.toFixed(1) + ' MB completed');
-            text('upload-speed', average > 0 ? 'Avg ' + average.toFixed(2) + ' MB/s' : 'Average —');
-            text('remaining-time', 'ETA —');
-            text('upload-note', stopping ? 'The current request must finish before returning.' : 'File-level progress · live byte telemetry is unavailable.');
             el('upload-control').setAttribute('data-action', terminal ? 'menu' : 'cancel');
-            text('upload-control', terminal ? '[OK] Return to Menu' : stopping ? 'Stop requested' : '[MENU] Cancel Upload');
+            text('upload-control', terminal ? 'OK: Menu' : stopping ? 'Stopping…' : 'Menu: Stop');
         }
     }
     function resize() {
         var width = document.documentElement.clientWidth || window.innerWidth;
         var height = document.documentElement.clientHeight || window.innerHeight;
         if (!width || !height) return;
-        var scale = Math.min(width / 854, height / 480), app = el('app');
-        // CSS zoom scales layout as well as painting on Gingerbread WebKit.
-        // Avoid mixing a desktop viewport, overview scaling and CSS transforms.
+        var scale = width / 854, app = el('app');
+        // Preserve width scaling and let the layout fill the camera's actual aspect ratio.
         app.style.zoom = scale;
-        app.style.left = Math.max(0, (width / scale - 854) / 2) + 'px';
-        app.style.top = Math.max(0, (height / scale - 480) / 2) + 'px';
-    }
-    function clock() {
-        var date = new Date(), h = date.getHours(), m = date.getMinutes();
-        text('clock', (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m);
+        app.style.height = (height / scale) + 'px';
+        el('main').style.height = (height / scale - 36) + 'px';
+        app.style.left = '0px'; app.style.top = '0px';
     }
     document.addEventListener('keydown', function (event) {
         var map = {37:'left',38:'up',39:'right',40:'down',13:'enter',70:'fn',67:'filter',27:'menu',77:'menu'};
@@ -169,6 +163,7 @@
     window.addEventListener('load', resize, false);
     window.STG = {
         library: library, progress: progress, key: key, resize: resize,
+        network: function (data) { text('wifi', data.wifi ? 'Wi-Fi ON' : 'Wi-Fi OFF'); },
         loading: function () { ready = false; },
         storageDenied: function () {
             ready = false; storageBlocked = true;
@@ -176,7 +171,6 @@
             notify('Allow storage permission in Android settings, then reopen the app.');
         }
     };
-    resize(); clock(); collect();
-    var clockTimer = setInterval(clock, 30000);
-    window.addEventListener('unload', function () { clearInterval(clockTimer); clearTimeout(noticeTimer); }, false);
+    resize(); collect();
+    window.addEventListener('unload', function () { clearTimeout(noticeTimer); }, false);
 }());
