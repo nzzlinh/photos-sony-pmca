@@ -13,7 +13,7 @@ import com.github.ma1co.pmcademo.app.Logger;
 import com.google.api.client.auth.oauth2.BearerToken;
 import com.google.api.client.auth.oauth2.ClientParametersAuthentication;
 import com.google.api.client.auth.oauth2.Credential;
-import com.google.api.client.http.javanet.NetHttpTransport;
+import com.google.api.client.extensions.android.http.AndroidHttp;
 import com.google.api.client.http.GenericUrl;
 import com.google.api.client.json.jackson2.JacksonFactory;
 import com.sony.scalar.sysutil.ScalarInput;
@@ -57,7 +57,7 @@ class AuthenticationManager {
         FileCredentialStore credentialStore = new FileCredentialStore(FileGetter.getFile("C.DAT"), new JacksonFactory());
         AuthorizationFlow.Builder builder = new AuthorizationFlow.Builder(
                 BearerToken.authorizationHeaderAccessMethod(),
-                new NetHttpTransport.Builder().setSslSocketFactory(TlsSupport.create()).build(),
+                AndroidHttp.newCompatibleTransport(),
                 new JacksonFactory(),
                 new GenericUrl("https://www.googleapis.com/oauth2/v4/token"),
                 new ClientParametersAuthentication(CLIENT_ID, CLIENT_SECRET),

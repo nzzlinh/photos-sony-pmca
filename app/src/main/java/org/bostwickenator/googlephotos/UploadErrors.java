@@ -18,8 +18,6 @@ final class UploadErrors {
                 if ("invalid_client".equals(reason)) return "OAuth client rejected. Check client configuration.";
                 return "Google sign-in rejected (HTTP " + oauth.getStatusCode() + ").";
             }
-            if (cause.getMessage() != null && cause.getMessage().startsWith("TLS 1.2 unavailable"))
-                return "TLS 1.2 unavailable. This camera needs a modern HTTPS relay.";
             if (cause instanceof SSLException) return "TLS failed. Check camera date, certificates and TLS support.";
             if (cause instanceof UnknownHostException) return "DNS failed. Check Wi-Fi and internet access.";
             if (cause instanceof SocketTimeoutException) return "Connection timed out. Check Wi-Fi and retry.";

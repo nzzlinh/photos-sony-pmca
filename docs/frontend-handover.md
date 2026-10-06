@@ -44,9 +44,10 @@ cycled. Locks release when inactive; exiting does not disable the radio.
 Requests use 15-second connect and 45-second read timeouts. Cancellation is
 cooperative; an in-flight request can delay stopping. Automatic retry after an
 uncertain media creation is intentionally avoided to prevent duplicate uploads.
-TLS 1.2 is enabled only when the device provider supports it, retaining normal
-certificate validation. Unsupported camera providers report that a modern HTTPS
-relay is required; this change does not implement that relay.
+Sign-in uses the existing compatible Android HTTP transport; uploads use the
+camera’s default HTTPS transport with normal certificate validation. No generic
+SSL-provider preflight blocks requests. Actual TLS handshake failures are reported
+without claiming that a relay is required.
 
 ## Validation
 
@@ -58,13 +59,13 @@ bash tests/check-ui.sh
 ```
 
 JUnit covers capture dates, partial file reads, API response validation, safe
-errors and TLS configuration. Browser checks cover all five screens at 854×480,
+errors, including TLS handshake causes. Browser checks cover all five screens at 854×480,
 424×240 and 640×480, including full-height sizing and control bounds. These tests
 do not replace camera checks for keys, database access, Wi-Fi, login or uploads.
 
 ## Installing version 2.0
 
-Version 2.0 now uses version code 11. `-PcameraSideBySide` builds package
+Version 2.0 now uses version code 12. `-PcameraSideBySide` builds package
 `org.bostwickenator.googlephotos.v2`, preserving the installed official package.
 The named test APK is `app/build/outputs/apk/debug/stg-uploader-2.0-camera-test.apk`.
 Run `bash scripts/deploy-camera.sh` manually to deploy to 192.168.2.9.

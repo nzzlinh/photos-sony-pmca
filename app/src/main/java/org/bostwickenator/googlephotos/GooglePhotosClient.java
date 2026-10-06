@@ -12,11 +12,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLSocketFactory;
 
 public class GooglePhotosClient {
     final Credential credential;
-    private SSLSocketFactory tls;
     public GooglePhotosClient(Credential credential) { this.credential = credential; }
 
     void refreshAuthorization() throws IOException {
@@ -26,10 +24,8 @@ public class GooglePhotosClient {
         }
     }
     private HttpsURLConnection open(String path, String contentType) throws IOException {
-        if (tls == null) tls = TlsSupport.create();
         HttpsURLConnection connection = (HttpsURLConnection)
                 new URL("https://photoslibrary.googleapis.com/v1/" + path).openConnection();
-        connection.setSSLSocketFactory(tls);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(45000);
         connection.setUseCaches(false);
