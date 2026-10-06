@@ -42,24 +42,36 @@ class FilesystemScanner {
         return false;
     }
 
+    static List<File> getMediaFiles(File directory, boolean raw, boolean videos) {
+        List<String> extensions = new ArrayList<>();
+        extensions.add(".jpg");
+        if (raw) extensions.add(".arw");
+        if (videos) { extensions.add(".mts"); extensions.add(".mp4"); }
+        List<File> files = getFilteredFileList(directory, extensions.toArray(new String[extensions.size()]));
+        Iterator<File> iterator = files.iterator();
+        while (iterator.hasNext()) {
+            File file = iterator.next();
+            if (isFileAVideo(file) && file.length() >= 99L * 1024 * 1024) iterator.remove();
+        }
+        return files;
+    }
+
     private static List<File> getFilteredFileList(File directory, String... extensions) {
-        File[] subFiles = directory.listFiles();
         List<File> filtered = new ArrayList<>();
-        if (subFiles != null) {
-            for (File f : subFiles) {
-                String filename = f.getName().toLowerCase();
-                if (f.isFile()) {
-                    for (String extension : extensions) {
-                        if (filename.endsWith(extension)) {
-                            filtered.add(f);
-                            break;
-                        }
-                    }
-                } else if (f.isDirectory()) {
-                    filtered.addAll(getFilteredFileList(f, extensions));
+        collect(directory, filtered, extensions);
+        return filtered;
+    }
+    private static void collect(File directory, List<File> filtered, String[] extensions) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isDirectory()) collect(child, filtered, extensions);
+            else {
+                String name = child.getName().toLowerCase(java.util.Locale.US);
+                for (String extension : extensions) {
+                    if (name.endsWith(extension)) { filtered.add(child); break; }
                 }
             }
         }
-        return filtered;
     }
 }

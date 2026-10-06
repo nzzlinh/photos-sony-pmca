@@ -124,15 +124,21 @@ public class MainActivity extends BaseActivity {
         scanner = new AsyncTask<Void, Void, List<File>>() {
             private PhotoDates dates;
             @Override protected List<File> doInBackground(Void... args) {
-                List<File> files = FilesystemScanner.getJpegsOnExternalStorage();
-                if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true))
-                    files.addAll(FilesystemScanner.getRawsOnExternalStorage());
-                if (SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_VIDEOS, false))
-                    files.addAll(FilesystemScanner.getVideosOnExternalStorage());
+                long started = SystemClock.elapsedRealtime();
+                boolean raw = SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_RAW, true);
+                List<File> files = FilesystemScanner.getMediaFiles(android.os.Environment.getExternalStorageDirectory(), true,
+                        SettingsStore.getSettingsStore().getBoolean(SettingsActivity.SETTING_UPLOAD_VIDEOS, false));
+                long listed = SystemClock.elapsedRealtime();
+                dates = PhotoDates.read(MainActivity.this, files);
+                Logger.info("Index: files=" + files.size() + " listingMs=" + (listed - started)
+                        + " datesMs=" + (SystemClock.elapsedRealtime() - listed));
+                if (!raw) {
+                    java.util.Iterator<File> iterator = files.iterator();
+                    while (iterator.hasNext()) if (iterator.next().getName().toLowerCase(java.util.Locale.US).endsWith(".arw")) iterator.remove();
+                }
                 Collections.sort(files, new Comparator<File>() {
                     @Override public int compare(File a, File b) { return a.getAbsolutePath().compareTo(b.getAbsolutePath()); }
                 });
-                dates = PhotoDates.read(MainActivity.this, files);
                 return files;
             }
             @Override protected void onPostExecute(List<File> files) {
@@ -153,7 +159,7 @@ public class MainActivity extends BaseActivity {
             for (int i = 0; i < photos.size(); i++) {
                 File file = photos.get(i);
                 files.put(new JSONObject().put("id", i).put("name", file.getName())
-                        .put("size", file.length()).put("synced", !newPhotos.contains(file))
+                        .put("synced", !newPhotos.contains(file))
                         .put("today", PhotoDates.sameDay(photoDates.captures.get(file), photoDates.latest)));
             }
             SettingsStore settings = SettingsStore.getSettingsStore();

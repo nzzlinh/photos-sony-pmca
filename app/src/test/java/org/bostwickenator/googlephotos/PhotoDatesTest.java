@@ -16,4 +16,23 @@ public class PhotoDatesTest {
         assertFalse(PhotoDates.sameDay(null, latest));
         assertFalse(PhotoDates.sameDay(latest, ""));
     }
+    @Test public void bulkDatesAndDcfPairsUseStrictLocalCaptureTimes() {
+        assertEquals("2026-10-06 00:00:07", PhotoDates.databaseDate("20261006", "7"));
+        assertEquals("2026-10-06 23:59:59", PhotoDates.databaseDate("2026-10-06", "23:59:59"));
+        assertEquals("", PhotoDates.databaseDate("20250229", "120000"));
+        assertEquals("", PhotoDates.databaseDate("20261006", "240000"));
+        assertEquals("", PhotoDates.databaseDate("20261006", "1234567"));
+        assertEquals("", PhotoDates.databaseDate("20261006", null));
+        assertEquals("", PhotoDates.normalize("2026:10:06 0x:00:00"));
+        assertEquals("", PhotoDates.normalize("1900:02:29 00:00:00"));
+        assertEquals("2000-02-29 00:00:00", PhotoDates.normalize("2000:02:29 00:00:00"));
+        java.io.File jpeg = new java.io.File("/DCIM/100MSDCF/DSC00001.JPG");
+        java.io.File raw = new java.io.File("/DCIM/100MSDCF/DSC00001.ARW");
+        assertEquals("100/1", PhotoDates.dcfKey(jpeg));
+        assertEquals("100/1", PhotoDates.dcfKey(new java.io.File("/DCIM/100MSDCF/_DSC0001.JPG")));
+        assertEquals("", PhotoDates.dcfKey(new java.io.File("/DCIM/100MSDCF/IMG00001.JPG")));
+        assertEquals(PhotoDates.dcfKey(jpeg), PhotoDates.dcfKey(raw));
+        assertNotEquals(PhotoDates.dcfKey(jpeg), PhotoDates.dcfKey(new java.io.File("/DCIM/101MSDCF/DSC00001.JPG")));
+        assertEquals("", PhotoDates.dcfKey(new java.io.File("/photos/picture.jpg")));
+    }
 }

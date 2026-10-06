@@ -27,6 +27,25 @@ filesystem modification dates. JPEG EXIF capture dates provide a fallback when
 the database is unavailable. Only unuploaded files matching that day are synced;
 unknown-date files remain available for manual selection.
 
+## Large-card indexing
+
+The card is traversed once for JPEGs, RAWs and enabled videos. RAW capture dates
+still contribute to the reference day when RAW uploads are disabled. Sony local
+capture-date and DCF columns are read in one query when supported; unsupported
+columns or values fall back to the original metadata decoder.
+
+A disposable `photo-dates.idx` cache in the app's private files directory stores
+capture dates keyed by absolute path, size and modification time. Those filesystem
+values validate the cache; they never determine Sync Today. An unchanged card
+skips metadata and EXIF decoding. New or changed files are indexed again; removed
+entries are pruned when the index is rewritten. Missing dates and corrupt caches
+are retried safely. The first scan on a provider without bulk columns can still
+be slow. Edits preserving both file size and modification time require clearing
+this cache. Upload history in `PRIVATE/STG/DB.TXT` is independent.
+
+`LOG.TXT` records listing/date durations and cached, direct, decoded and EXIF
+counts to measure performance on the camera without logging photo names.
+
 ## Uploads and connectivity
 
 Google Photos remains the destination. File bytes stream in bounded buffers to
@@ -65,7 +84,7 @@ do not replace camera checks for keys, database access, Wi-Fi, login or uploads.
 
 ## Installing version 2.0
 
-Version 2.0 now uses version code 12. `-PcameraSideBySide` builds package
+Version 2.0 now uses version code 13. `-PcameraSideBySide` builds package
 `org.bostwickenator.googlephotos.v2`, preserving the installed official package.
 The named test APK is `app/build/outputs/apk/debug/stg-uploader-2.0-camera-test.apk`.
 Run `bash scripts/deploy-camera.sh` manually to deploy to 192.168.2.9.

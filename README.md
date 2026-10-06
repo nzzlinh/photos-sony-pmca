@@ -20,8 +20,8 @@ bash gradlew :app:lint
 ```
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`.
-JUnit tests cover capture dates, upload integrity, response validation and safe
-errors. Camera behavior still needs hardware testing.
+JUnit tests cover capture dates, 3,000-file cache reuse and invalidation, media
+filtering, upload integrity, response validation and safe errors. Camera behavior still needs hardware testing.
 
 Create the ignored file
 `app/src/main/java/org/bostwickenator/googlephotos/AuthCreds.java`:
@@ -37,6 +37,14 @@ public final class AuthCreds {
 
 Empty values allow compilation only. Configure your own OAuth credentials
 locally before testing login and uploads. Do not commit credentials.
+
+## Large photo libraries
+
+Scanning traverses the card once and reads Sony capture dates in bulk when the
+provider supports it. A disposable private date index reuses unchanged photos
+on later scans, including after restarting the app. New or changed files are
+indexed again; missing dates and corrupt caches are retried. Scan timings and
+cache/metadata counters are recorded in `PRIVATE/STG/LOG.TXT` for camera profiling.
 
 ## Camera UI
 
