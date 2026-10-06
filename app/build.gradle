@@ -6,11 +6,15 @@ android {
 
     defaultConfig {
         applicationId "org.bostwickenator.googlephotos"
+        // Separate test package avoids replacing an APK signed by the original author.
+        if (project.hasProperty("cameraSideBySide")) {
+            applicationIdSuffix ".v2"
+        }
         minSdkVersion 10
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 23
-        versionCode 9
-        versionName "1.8"
+        versionCode 10
+        versionName "2.0"
         multiDexEnabled false
     }
     buildTypes {

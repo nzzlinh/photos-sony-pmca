@@ -66,3 +66,31 @@ empty cards, settings actions, cancellation, errors, and root viewport overflow.
 The JVM test task currently has no source tests. Modern browser checks do not
 substitute for Gingerbread WebView or camera tests: verify focus contrast, physical
 keys, SD access, power behavior, authentication, and real uploads on the a6000.
+
+## Installing version 2.0 on a camera
+
+Version 2.0 uses version code 10. The locally built debug APK is signed with this
+checkout's debug key, not the original author's release key. Android cannot
+update an installed official release with that different signing certificate.
+PMCA's `Communication error 100: Error completed` is a generic failure; signature
+mismatch is a candidate when the original app is already installed, not a confirmed
+camera diagnosis.
+
+For a test installation that preserves the original app:
+
+```bash
+source env.local.sh
+bash gradlew :app:assembleDebug -PcameraSideBySide
+```
+
+This builds `org.bostwickenator.googlephotos.v2`, still version 2.0. During this
+setup, named copies are available under `app/build/outputs/apk/debug/`:
+`stg-uploader-2.0-camera-test.apk` (separate package) and `stg-uploader-2.0.apk`
+(original package ID). Both apps use the existing `PRIVATE/STG` storage directory;
+avoid simultaneous uploads. No camera apps have been removed automatically.
+
+The original-package APK requires either the same installed signing key or removal
+of the old package before installation. Preserve settings and upload history before
+removing an app. OAuth client credentials recovered from an APK cannot recover its
+private APK signing key. If the separate package also fails, obtain the camera's
+Android Package Manager/logcat error; the PMCA summary alone does not identify it.
