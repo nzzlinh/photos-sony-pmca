@@ -34,7 +34,17 @@
     STG.library({files:files,raw:true,keepAlive:false,freeGb:12.4,wifi:true,battery:82});
     if (window.location.search.indexOf('gallery') >= 0) { STG.key('right'); STG.key('enter'); }
     if (window.location.search.indexOf('settings') >= 0) { STG.key('down'); STG.key('enter'); }
+    if (window.location.search.indexOf('connecting') >= 0) STG.progress({stage:'connecting',detail:'Connecting to Google Photos...',completed:0,total:21,filename:'',bytes:0,seconds:1});
+    if (window.location.search.indexOf('uploading') >= 0) STG.progress({stage:'uploading',detail:'Sending photo 2 of 21',completed:1,total:21,filename:'DSC1001.JPG',bytes:12000000,seconds:8});
     check(document.querySelectorAll('.screen.active .focused').length === 1, 'one active focus ring');
+    STG.resize();
+    var bounds = document.getElementById('app').getBoundingClientRect();
+    check(bounds.left >= -1 && bounds.top >= -1 && bounds.right <= window.innerWidth + 1 && bounds.bottom <= window.innerHeight + 1, 'whole app fits actual viewport');
+    var controls = document.querySelectorAll('.screen.active button'), rect;
+    for (i = 0; i < controls.length; i++) {
+        rect = controls[i].getBoundingClientRect();
+        check(rect.left >= -1 && rect.top >= -1 && rect.right <= window.innerWidth + 1 && rect.bottom <= window.innerHeight + 1, 'every active control is visible');
+    }
     check(document.documentElement.scrollWidth <= window.innerWidth, 'root horizontal overflow');
     check(document.documentElement.scrollHeight <= window.innerHeight, 'root vertical overflow');
     var result = document.createElement('meta'); result.name = 'test-result';

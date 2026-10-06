@@ -138,10 +138,15 @@
         }
     }
     function resize() {
-        var scale = Math.min(window.innerWidth / 854, window.innerHeight / 480);
-        el('app').style.webkitTransform = 'scale(' + scale + ')'; el('app').style.transform = 'scale(' + scale + ')';
-        el('app').style.left = Math.max(0, (window.innerWidth - 854 * scale) / 2) + 'px';
-        el('app').style.top = Math.max(0, (window.innerHeight - 480 * scale) / 2) + 'px';
+        var width = document.documentElement.clientWidth || window.innerWidth;
+        var height = document.documentElement.clientHeight || window.innerHeight;
+        if (!width || !height) return;
+        var scale = Math.min(width / 854, height / 480), app = el('app');
+        // CSS zoom scales layout as well as painting on Gingerbread WebKit.
+        // Avoid mixing a desktop viewport, overview scaling and CSS transforms.
+        app.style.zoom = scale;
+        app.style.left = Math.max(0, (width / scale - 854) / 2) + 'px';
+        app.style.top = Math.max(0, (height / scale - 480) / 2) + 'px';
     }
     function clock() {
         var date = new Date(), h = date.getHours(), m = date.getMinutes();
@@ -161,8 +166,9 @@
         }
     }, false);
     window.addEventListener('resize', resize, false);
+    window.addEventListener('load', resize, false);
     window.STG = {
-        library: library, progress: progress, key: key,
+        library: library, progress: progress, key: key, resize: resize,
         loading: function () { ready = false; },
         storageDenied: function () {
             ready = false; storageBlocked = true;

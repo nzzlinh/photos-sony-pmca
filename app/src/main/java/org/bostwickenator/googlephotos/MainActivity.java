@@ -51,8 +51,8 @@ public class MainActivity extends BaseActivity {
         web = new WebView(this);
         web.setBackgroundColor(0xff121214);
         web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setUseWideViewPort(true);
-        web.getSettings().setLoadWithOverviewMode(true);
+        web.getSettings().setUseWideViewPort(false);
+        web.getSettings().setLoadWithOverviewMode(false);
         web.getSettings().setSupportZoom(false);
         // URL callbacks avoid the reflection exposure of pre-17 JavaScript interfaces.
         web.setWebViewClient(new WebViewClient() {
@@ -64,7 +64,11 @@ public class MainActivity extends BaseActivity {
                 return !PAGE.equals(url);
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (PAGE.equals(url)) { loaded = true; refresh(); }
+                if (PAGE.equals(url)) {
+                    loaded = true;
+                    view.loadUrl("javascript:STG.resize()");
+                    refresh();
+                }
             }
         });
         setContentView(web);

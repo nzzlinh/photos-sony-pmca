@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #090d11; color: #fff; font-family: Arial, sans-serif; }
-#app { position: absolute; width: 854px; height: 480px; overflow: hidden; background: #172329; background-image: -webkit-radial-gradient(70% 38%, ellipse cover, rgba(67,89,81,.22), rgba(5,9,14,.9)), -webkit-linear-gradient(125deg, #0e161e, #30413f 55%, #151d26); background-image: radial-gradient(ellipse at 70% 38%, rgba(67,89,81,.22), rgba(5,9,14,.9)), linear-gradient(125deg, #0e161e, #30413f 55%, #151d26); -webkit-transform-origin: top left; transform-origin: top left; }
+#app { position: absolute; width: 854px; height: 480px; overflow: hidden; background: #172329; background-image: -webkit-radial-gradient(70% 38%, ellipse cover, rgba(67,89,81,.22), rgba(5,9,14,.9)), -webkit-linear-gradient(125deg, #0e161e, #30413f 55%, #151d26); background-image: radial-gradient(ellipse at 70% 38%, rgba(67,89,81,.22), rgba(5,9,14,.9)), linear-gradient(125deg, #0e161e, #30413f 55%, #151d26); }
 #status-bar { height: 28px; padding: 0 20px; line-height: 28px; background: #000; border-bottom: 1px solid #1f2937; font-size: 11px; letter-spacing: 1px; }
 #status-bar b { color: #ffd600; margin-right: 24px; } #storage { color: #9ca3af; } .status-right { float: right; } .status-right span { margin-left: 20px; }
 main { height: 452px; } .screen { display: none; height: 100%; padding: 22px 30px 12px; } .screen.active { display: block; }

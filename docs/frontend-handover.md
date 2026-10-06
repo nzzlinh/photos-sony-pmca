@@ -61,8 +61,12 @@ bash tests/check-ui.sh
 
 `check-ui.sh` uses installed Brave by default; set `BROWSER` to another Chromium
 executable. Its fixtures exist only in the test preview. Screenshots and output are
-ignored under `.tools/ui-preview/`. Browser checks cover selection, filtering,
-empty cards, settings actions, cancellation, errors, and root viewport overflow.
+ignored under `.tools/ui-preview/`. The host uses a device-width viewport with wide-viewport and overview scaling
+disabled. CSS zoom fits the 854×480 design to the actual document dimensions,
+including smaller logical viewports on camera WebViews. Sizing runs on page load,
+resize, and the native page-finished callback. Browser checks cover selection, filtering,
+empty cards, settings actions, cancellation, errors, and the visible bounds of
+every control on all five screens at 854×480 and 424×240.
 The JVM test task currently has no source tests. Modern browser checks do not
 substitute for Gingerbread WebView or camera tests: verify focus contrast, physical
 keys, SD access, power behavior, authentication, and real uploads on the a6000.
