@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Photos for Sony cameras: sign in</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+    <section id="start" hidden>
+        <h1>Connect your camera</h1>
+        <p>Sign in to let the Photos app on your camera add photos to your Google Photos. It cannot see, change or delete anything else there.</p>
+        <a id="continue" class="button">Continue with Google</a>
+        <p class="note">Continue only if you scanned the code on your own camera just now.</p>
+        <p class="note">If Google does not accept this browser, open the page in Chrome or Safari from the browser's menu.</p>
+    </section>
+    <section id="code" hidden>
+        <div id="qr" role="img" aria-label="Sign-in code for the camera"></div>
+        <h1>Photograph this code</h1>
+        <ol><li>Turn up the screen brightness.</li><li>On the camera, press <b>OK</b>.</li><li>Fit the code in the yellow frame and take the photo.</li></ol>
+        <p class="note">The code works once, for a few minutes. Do not share it.</p>
+    </section>
+    <section id="problem" hidden>
+        <h1>Not signed in</h1>
+        <p id="reason"></p>
+        <p>On the camera, choose <b>Sign in</b> and scan its code again.</p>
+    </section>
+    <section id="about" hidden>
+        <h1>Photos for Sony cameras</h1>
+        <p>Photos is a free app that runs on Sony cameras with PlayMemories Camera Apps, such as the a6000. It copies the photos you choose from the memory card to your own Google Photos over Wi-Fi, in original size and without a computer.</p>
+        <h2>What it does</h2>
+        <ul><li>Finds the photos on the card that are not backed up yet.</li><li>Uploads the latest day, or the photos you pick.</li><li>Remembers what was uploaded, so nothing is sent twice.</li></ul>
+        <h2>Why it asks for Google access</h2>
+        <p>The app asks for one permission: to add photos and videos to your Google Photos. It needs this to upload. It cannot see, change or delete anything already there. Photos go straight from the camera to Google, and the developer never receives them.</p>
+        <h2>Signing in</h2>
+        <ol><li>On the camera, open Photos and choose <b>Sign in with phone</b>.</li><li>Scan the code on the camera with your phone and sign in to Google.</li><li>Photograph the code your phone then shows with the camera.</li></ol>
+        <p>Questions or problems: <a href="https://github.com/nzzlinh/photos-login/issues">contact the developer on GitHub</a>.</p>
+        <p class="note">An independent project, not affiliated with or endorsed by Google or Sony.</p>
+    </section>
+    <noscript><p>Signing in needs JavaScript.</p></noscript>
+    <footer><a href="./">Home</a> <a href="privacy.html">Privacy policy</a> <a href="terms.html">Terms of service</a></footer>
+</main>
+<script src="qrcode.js"></script><script src="app.js"></script>
+</body>
+</html>

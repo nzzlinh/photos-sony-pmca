@@ -1,0 +1,22 @@
+body { margin: 0; background: #0f0b08; color: #fff; font: 18px/1.45 system-ui, sans-serif; }
+main { max-width: 30rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+h1 { margin: 0 0 1rem; font-size: 1.6rem; line-height: 1.2; }
+.button { display: block; margin: 1.5rem 0; padding: .9rem; border-radius: .8rem; background: #ff8a2b; color: #1f0c00; font-weight: 600; text-align: center; text-decoration: none; }
+.note { color: #cfc4ba; font-size: .9rem; }
+/* The code fills the shorter side of the screen; the white page around it completes its margin. */
+.showing-code { background: #fff; color: #1f0c00; }
+.showing-code main { max-width: none; padding: 0; }
+.showing-code #qr { width: 100vw; width: min(100vw, 100vh); margin: 0 auto; }
+#qr svg { display: block; width: 100%; height: auto; }
+.showing-code h1, .showing-code ol, .showing-code .note, .showing-code footer { max-width: 30rem; margin-left: auto; margin-right: auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+.showing-code h1 { margin-top: .75rem; }
+.showing-code ol { padding-left: 2.6rem; }
+.showing-code .note { color: #5c4c40; }
+.showing-code a { color: #a34700; }
+ol { padding-left: 1.4rem; }
+h2 { margin: 1.6rem 0 .5rem; font-size: 1.15rem; }
+a { color: #ffa55c; }
+a.button { color: #1f0c00; }
+ul { padding-left: 1.4rem; }
+footer { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid #4a4038; font-size: .9rem; }
+footer a { display: inline-block; margin-right: 1rem; padding: .3rem 0; }
