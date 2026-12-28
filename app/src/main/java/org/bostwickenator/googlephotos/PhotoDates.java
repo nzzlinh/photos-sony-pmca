@@ -3,20 +3,30 @@ package org.bostwickenator.googlephotos;
 import android.content.Context;
 import android.database.Cursor;
 import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.SystemClock;
 import com.github.ma1co.openmemories.framework.DeviceInfo;
 import com.github.ma1co.openmemories.framework.MediaManager;
+import com.github.ma1co.pmcademo.app.Logger;
 import com.sony.scalar.media.AvindexContentInfo;
 import com.sony.scalar.provider.AvindexStore;
 import java.io.File;
+import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Capture dates from the photo database, never the camera's current-time API. */
 final class PhotoDates {
-    final Map<File, String> captures = new HashMap<>();
+    /** Photos taken on the most recent capture day found on the card. */
+    final Set<File> latestDay = new HashSet<>();
     String latest = "";
+    /** Capture day of each photo, such as 2026-12-28; photos without a known date are left out. */
+    final Map<File, String> days = new HashMap<>();
 
     static String normalize(String value) {
         if (value == null || value.length() != 19 || value.charAt(4) != ':' || value.charAt(7) != ':'
@@ -56,112 +66,162 @@ final class PhotoDates {
         int directory = digits(folder, 0, 3), number = digits(name, prefix, dot);
         return directory >= 100 && directory <= 999 && number > 0 ? directory + "/" + number : "";
     }
+    /**
+     * Neighbours with the same day as one entry, such as 2026-12-28*24/*1; null means no known day. Cards list photos
+     * in the order they were taken, so thousands of them need only a short text.
+     */
+    static String runs(List<String> days) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0, start = 0; i < days.size(); i++) {
+            String day = days.get(i) == null ? "" : days.get(i);
+            if (i + 1 < days.size() && day.equals(days.get(i + 1) == null ? "" : days.get(i + 1))) continue;
+            text.append(text.length() == 0 ? "" : "/").append(day).append('*').append(i + 1 - start);
+            start = i + 1;
+        }
+        return text.toString();
+    }
     static boolean sameDay(String capture, String reference) {
         return capture != null && reference != null && capture.length() >= 10 && reference.length() >= 10
                 && capture.substring(0, 10).equals(reference.substring(0, 10));
     }
-    private static String key(String folder, String name) {
-        folder = new File(folder).getName();
-        name = new File(name).getName();
-        int dot = name.lastIndexOf('.');
-        return (folder + "/" + (dot < 0 ? name : name.substring(0, dot))).toUpperCase(Locale.US);
+    /** A JPEG and the RAW of the same shot share a key, and so a capture date. */
+    static String key(File file) {
+        String dcf = dcfKey(file);
+        return dcf.isEmpty() ? (file.getParentFile().getName() + "/" + file.getName()).toUpperCase(Locale.US) : dcf;
     }
-    static PhotoDates read(Context context, List<File> files) {
+
+    /**
+     * Applies database rows, newest recording first, until the remaining rows can only repeat what is known. A card
+     * that was formatted and reused shows different dates in its newest rows, so it is read again in full.
+     */
+    static final class Rows {
+        static final int ENOUGH = 20, ENOUGH_WITH_MISSING = 100, FEW_MISSING = 50;
+        private final PhotoDateIndex index;
+        private final Set<String> missing;
+        private int repeated;
+        Rows(PhotoDateIndex index, Set<String> missing) { this.index = index; this.missing = missing; }
+        void add(String key, String capture) {
+            String known = index.get(key);
+            if (missing.remove(key) || known != null && !known.equals(capture)) {
+                index.put(key, capture);
+                repeated = 0;
+            } else if (known != null) repeated++;
+        }
+        boolean settled() {
+            return missing.isEmpty() ? repeated >= ENOUGH
+                    : missing.size() <= FEW_MISSING && repeated >= ENOUGH_WITH_MISSING;
+        }
+    }
+
+    static PhotoDates read(Context context, List<File> files, ScanControl control) throws InterruptedIOException {
         PhotoDates result = new PhotoDates();
-        File storage = new File(context.getFilesDir(), "photo-dates.idx");
+        File storage = FileGetter.getFile("DATES.IDX");
         PhotoDateIndex index = PhotoDateIndex.load(storage);
-        Map<String, String> cachedDcf = new HashMap<>();
-        java.util.Set<String> changedDcf = new java.util.HashSet<>();
-        int missing = 0, hits = 0;
-        for (File file : files) {
+        Map<String, File> jpegs = new HashMap<>();
+        Set<String> present = new HashSet<>(), missing = new HashSet<>();
+        String[] keys = new String[files.size()];
+        for (int i = 0; i < keys.length; i++) {
+            File file = files.get(i);
             if (FilesystemScanner.isFileAVideo(file)) continue;
-            String capture = index.get(file);
-            if (capture == null) { missing++; changedDcf.add(dcfKey(file)); }
-            else {
-                result.captures.put(file, capture);
-                String dcf = dcfKey(file);
-                if (!dcf.isEmpty()) cachedDcf.put(dcf, capture);
-                hits++;
-            }
+            String key = keys[i] = key(file);
+            present.add(key);
+            if (index.get(key) != null) continue;
+            missing.add(key);
+            if (!FilesystemScanner.isRaw(file)) jpegs.put(key, file);
         }
-        for (String dcf : changedDcf) cachedDcf.remove(dcf);
-        Map<String, String> database = new HashMap<>();
-        if (missing > 0) {
-            try {
-                if (DeviceInfo.getInstance().isCamera()) CameraReader.read(context, database, cachedDcf, result);
-            } catch (Exception e) {
-                com.github.ma1co.pmcademo.app.Logger.error("Photo database unavailable: " + e.getClass().getSimpleName());
-            }
+        index.retain(present);
+        int found = missing.size();
+        long started = SystemClock.elapsedRealtime();
+        if (!present.isEmpty() && DeviceInfo.getInstance().isCamera()) {
+            try { CameraReader.read(context, index, missing, control); }
+            catch (InterruptedIOException stopped) { throw stopped; }
+            catch (Exception e) { Logger.error("Photo database unavailable: " + e.getClass().getSimpleName()); }
         }
-        int exifReads = 0;
-        for (File file : files) {
-            String capture = result.captures.get(file);
-            if (capture == null) {
-                capture = database.get(dcfKey(file));
-                if (capture == null) capture = database.get(key(file.getParentFile().getName(), file.getName()));
-                if (capture == null && file.getName().toLowerCase(Locale.US).endsWith(".jpg")) {
-                    exifReads++;
-                    try { capture = normalize(new ExifInterface(file.getAbsolutePath()).getAttribute(ExifInterface.TAG_DATETIME)); }
-                    catch (Exception e) { capture = ""; }
-                }
-                if (capture == null) capture = "";
-                result.captures.put(file, capture);
-                index.put(file, capture);
+        long database = SystemClock.elapsedRealtime();
+        int exif = 0;
+        for (String key : missing) {
+            control.check();
+            File jpeg = jpegs.get(key);
+            String capture = "";
+            if (jpeg != null) {
+                if (exif++ % 25 == 0) control.progress("Reading photo dates…");
+                try { capture = normalize(new ExifInterface(jpeg.getAbsolutePath()).getAttribute(ExifInterface.TAG_DATETIME)); }
+                catch (IOException unreadable) { continue; } // Tried again by the next scan.
             }
-            if (capture.compareTo(result.latest) > 0) result.latest = capture;
+            index.put(key, capture);
         }
-        if (missing > 0) index.save(storage, files);
-        com.github.ma1co.pmcademo.app.Logger.info("Dates: cached=" + hits + " missing=" + missing + " exif=" + exifReads);
+        control.check();
+        if (index.isChanged()) {
+            try { index.save(storage, FileGetter.getFile("DATES.TMP")); }
+            catch (IOException e) { Logger.error("Photo date index not saved: " + e.getMessage()); }
+        }
+        String[] captures = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            captures[i] = keys[i] == null ? null : index.get(keys[i]);
+            if (captures[i] != null && captures[i].compareTo(result.latest) > 0) result.latest = captures[i];
+        }
+        Map<String, String> shared = new HashMap<>(); // One text per day, not per photo.
+        for (int i = 0; i < keys.length; i++) {
+            if (sameDay(captures[i], result.latest)) result.latestDay.add(files.get(i));
+            if (captures[i] == null || captures[i].length() < 10) continue;
+            String day = captures[i].substring(0, 10);
+            if (!shared.containsKey(day)) shared.put(day, new String(day));
+            result.days.put(files.get(i), shared.get(day));
+        }
+        Logger.info("Dates: known=" + (index.size() - found) + " new=" + found + " databaseMs=" + (database - started)
+                + " exif=" + exif + " exifMs=" + (SystemClock.elapsedRealtime() - database));
         return result;
     }
+
     // Keep Sony runtime references isolated so the Android emulator can use EXIF fallback.
     private static class CameraReader {
-        static void read(Context context, Map<String, String> dates, Map<String, String> cachedDcf, PhotoDates result) {
-            android.net.Uri uri = MediaManager.create(context).getImageContentUri();
-            boolean bulk = true;
+        static void read(Context context, PhotoDateIndex index, Set<String> missing, ScanControl control)
+                throws InterruptedIOException {
+            Uri uri = MediaManager.create(context).getImageContentUri();
+            String[] columns = {AvindexStore.Images.Media.DATA, AvindexStore.Images.Media.CONTENT_CREATED_LOCAL_DATE,
+                    AvindexStore.Images.Media.CONTENT_CREATED_LOCAL_TIME, AvindexStore.Images.Media.DCF_FOLDER_NUMBER,
+                    AvindexStore.Images.Media.DCF_FILE_NUMBER};
+            boolean ordered = true, bulk = true;
             Cursor cursor;
-            try {
-                cursor = context.getContentResolver().query(uri, new String[] {
-                        AvindexStore.Images.Media.DATA, AvindexStore.Images.Media.CONTENT_CREATED_LOCAL_DATE,
-                        AvindexStore.Images.Media.CONTENT_CREATED_LOCAL_TIME, AvindexStore.Images.Media.DCF_FOLDER_NUMBER,
-                        AvindexStore.Images.Media.DCF_FILE_NUMBER}, null, null, null);
-            } catch (Exception unsupported) {
-                bulk = false;
+            try { cursor = context.getContentResolver().query(uri, columns, null, null, "rec_order DESC"); }
+            catch (Exception unsupported) {
+                ordered = bulk = false;
                 cursor = context.getContentResolver().query(uri, new String[] {AvindexStore.Images.Media.DATA}, null, null, null);
             }
             if (cursor == null) return;
-            int decoded = 0, direct = 0, reused = 0;
+            Rows rows = new Rows(index, missing);
+            int read = 0, decoded = 0;
             try {
-                while (cursor.moveToNext()) {
+                while ((!ordered || !rows.settled()) && cursor.moveToNext()) {
+                    control.check();
+                    if (read++ % 250 == 0) control.progress(read == 1 ? "Checking photo database…" : "Checking photo database… " + read);
                     try {
-                        try {
-                            if (bulk && cursor.getColumnCount() >= 5) {
-                                String capture = databaseDate(cursor.getString(1), cursor.getString(2));
-                                int folder = cursor.getInt(3), number = cursor.getInt(4);
-                                String dcf = folder + "/" + number;
-                                boolean cached = capture.isEmpty() && cachedDcf.containsKey(dcf);
-                                if (cached) capture = cachedDcf.get(dcf);
-                                if (!capture.isEmpty() && folder >= 100 && folder <= 999 && number > 0) {
-                                    dates.put(dcf, capture);
-                                    if (capture.compareTo(result.latest) > 0) result.latest = capture;
-                                    if (cached) reused++; else direct++;
-                                    continue;
-                                }
-                            }
-                        } catch (Exception unsupportedValue) { /* Decode this row through the legacy API. */ }
-                        decoded++;
-                        AvindexContentInfo info = AvindexStore.Images.Media.getImageInfo(cursor.getString(0));
-                        String capture = normalize(info.getAttribute(AvindexContentInfo.TAG_DATETIME));
-                        String name = info.getAttribute(AvindexContentInfo.TAG_DCF_TBL_FILE_NAME);
-                        String folder = info.getAttribute(AvindexContentInfo.TAG_DCF_TBL_DIR_NAME);
-                        if (name != null && folder != null && !capture.isEmpty()) {
-                            dates.put(key(folder, name), capture);
-                            if (capture.compareTo(result.latest) > 0) result.latest = capture;
+                        String key = "", capture = "";
+                        if (bulk) {
+                            capture = databaseDate(cursor.getString(1), cursor.getString(2));
+                            int folder = cursor.getInt(3), number = cursor.getInt(4);
+                            if (folder >= 100 && folder <= 999 && number > 0) key = folder + "/" + number;
+                            // Photos deleted from the card, or already dated, are not worth decoding.
+                            if (capture.isEmpty() && !key.isEmpty() && !missing.contains(key)) continue;
                         }
+                        if (key.isEmpty() || capture.isEmpty()) {
+                            decoded++;
+                            AvindexContentInfo info = AvindexStore.Images.Media.getImageInfo(cursor.getString(0));
+                            try {
+                                String folder = info.getAttribute(AvindexContentInfo.TAG_DCF_TBL_DIR_NAME);
+                                String name = info.getAttribute(AvindexContentInfo.TAG_DCF_TBL_FILE_NAME);
+                                capture = normalize(info.getAttribute(AvindexContentInfo.TAG_DATETIME));
+                                if (folder == null || name == null) continue;
+                                folder = new File(folder).getName();
+                                name = new File(name).getName();
+                                key = key(new File(folder, name.indexOf('.') < 0 ? name + ".JPG" : name));
+                            } finally { info.recycle(); }
+                        }
+                        if (!capture.isEmpty()) rows.add(key, capture);
                     } catch (Exception ignored) { /* A corrupt row must not hide the rest of the card. */ }
                 }
             } finally { cursor.close(); }
-            com.github.ma1co.pmcademo.app.Logger.info("Dates DB: direct=" + direct + " reused=" + reused + " decoded=" + decoded);
+            Logger.info("Dates DB: rows=" + read + " decoded=" + decoded + " unresolved=" + missing.size());
         }
     }
 }

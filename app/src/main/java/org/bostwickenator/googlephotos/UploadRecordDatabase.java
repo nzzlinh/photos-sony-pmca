@@ -1,5 +1,6 @@
 package org.bostwickenator.googlephotos;
 
+import com.github.ma1co.pmcademo.app.Logger;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -7,62 +8,46 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
+/** Upload history: one path per line in DB.TXT. Used by the scan, upload and UI threads. */
 public class UploadRecordDatabase {
-
+    private static final String FILE_NAME = "DB.TXT";
+    private static UploadRecordDatabase theUploadRecordDatabase;
     private final Set<File> files = new HashSet<>();
 
-    private static UploadRecordDatabase theUploadRecordDatabase;
-private static final String FILE_NAME = "DB.TXT";
-
     private UploadRecordDatabase() {
-        loadFileList();
+        File storage = FileGetter.getFile(FILE_NAME);
+        if (!storage.exists()) return;
+        try {
+            BufferedReader reader = new BufferedReader(new FileReader(storage), 8192);
+            try {
+                String fileName;
+                while ((fileName = reader.readLine()) != null) if (!fileName.isEmpty()) files.add(new File(fileName));
+            } finally { reader.close(); }
+        } catch (IOException e) { Logger.error("Upload history not read: " + e.getMessage()); }
     }
 
-    public static UploadRecordDatabase getInstance() {
-        if(theUploadRecordDatabase == null) {
-            theUploadRecordDatabase = new UploadRecordDatabase();
-        }
+    public static synchronized UploadRecordDatabase getInstance() {
+        if (theUploadRecordDatabase == null) theUploadRecordDatabase = new UploadRecordDatabase();
         return theUploadRecordDatabase;
     }
 
-    public int getUploadedCount() {
-        return files.size();
-    }
+    public synchronized int getUploadedCount() { return files.size(); }
+    synchronized boolean contains(File file) { return files.contains(file); }
 
-    private void loadFileList() {
+    synchronized void addFile(File file) {
+        if (!files.add(file)) return;
         try {
-
-            BufferedReader reader = new BufferedReader(new FileReader(FileGetter.getFile(FILE_NAME)));
-
-            String fileName;
-            while((fileName = reader.readLine()) != null){
-                files.add(new File(fileName));
-            }
-            reader.close();
-
-        } catch (IOException e) {}
-    }
-
-    public void filterFileList(List<File> filesToFilter){
-        filesToFilter.removeAll(files);
-    }
-
-    void addFile(File file) {
-        if(files.add(file)) {
+            BufferedWriter writer = new BufferedWriter(new FileWriter(FileGetter.getFile(FILE_NAME), true));
             try {
-                BufferedWriter writer = new BufferedWriter(new FileWriter(FileGetter.getFile(FILE_NAME), true));
                 writer.append(file.getAbsolutePath());
                 writer.newLine();
-                writer.close();
-            } catch (IOException e) {
-            }
-        }
+            } finally { writer.close(); }
+        } catch (IOException e) { Logger.error("Upload history not saved: " + e.getMessage()); }
     }
 
-    public void clearDatabase() {
+    public synchronized void clearDatabase() {
         files.clear();
         FileGetter.getFile(FILE_NAME).delete();
     }

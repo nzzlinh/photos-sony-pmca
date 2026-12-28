@@ -1,11 +1,6 @@
 <resources>
-    <string name="app_name">STG Uploader</string>
-    <string name="mainTitle">STG Uploader</string>
-    <string name="buttonLoginAgain">Try logging in again</string>
-    <string name="loginFailed">Sorry something went wrong there. Give it another shot. Or press menu to exit.</string>
-    <string name="noCredentials">Create credentials file at stg-uploader.xyz</string>
-    <string name="oldCredentials">Credentials out of date. Create new credentials file at stg-uploader.xyz.\n\nC.DAT must be newer than 2019-03-18</string>
-    <string name="checkingLogin">Checking login status</string>
+    <string name="app_name">Photos</string>
+    <string name="mainTitle">Photos</string>
     <string name="wifiStateDefault">WiFi Initializing</string>
     <string name="buttonWifiSettings">WiFi Settings</string>
     <string name="autoPowerOffHint">Once the upload is complete the device will automatically power off</string>
@@ -30,6 +25,29 @@
     <string name="upload_raw">Upload RAW files</string>
     <string name="check_https">Check HTTPS</string>
     <string name="https_check_hint">Tests HTTPS only. No photos sent.</string>
+    <string name="upload_fast">Fast upload (turns itself off if the camera restarts)</string>
     <string name="test_chunked_uploads">Test fresh HTTPS connection per block</string>
-    <string name="test_large_buffer">Test 4 MB block limit (default: 2 MB)</string>
+    <string name="test_large_buffer">Use smaller 2 MB blocks (default: up to 6 MB)</string>
+    <string name="upload_raw_streaming">Raw streaming for large photos when fast upload is off</string>
+    <string name="sign_in_title">Sign in with your phone</string>
+    <string name="sign_in_steps">1. Scan this code with your phone.\n2. Sign in to Google and allow access.\n3. When the phone shows a code, press OK here.</string>
+    <string name="sign_in_keys">OK: Photograph the phone\nMENU: Back</string>
+    <string name="sign_in_online">Camera Wi-Fi: connected</string>
+    <string name="sign_in_offline">Camera Wi-Fi: not connected. Choose a network in Settings first.</string>
+    <string name="sign_in_camera">Fit the phone\'s code in the frame, half-press to focus, then press the shutter. MENU: Back</string>
+    <string name="sign_in_reading">Reading photo… Please wait</string>
+    <string name="sign_in_unreadable">No code found. Fill the frame, avoid glare and press the shutter again. MENU: Back</string>
+    <string name="sign_in_other_code">That is a different QR code. Photograph the code shown after signing in on the phone. MENU: Back</string>
+    <string name="sign_in_old_code">That code is from an earlier sign-in. Press MENU and scan the camera\'s code with the phone again.</string>
+    <string name="sign_in_no_photo">No JPEG was stored. Set the image quality to JPEG or RAW+JPEG. Wait for the card light to go out, then press MENU.</string>
+    <string name="sign_in_camera_failed">Camera problem: %1$s. MENU: Back</string>
+    <string name="sign_in_exchange">Signing in…</string>
+    <string name="sign_in_failed">%1$s\n\nOK: Try again\nMENU: Back</string>
+    <string name="sign_in_expired">The phone\'s code has expired or was already used.</string>
+    <string name="sign_in_done">Signed in to Google Photos</string>
+    <string name="clear_upload_database_warning">Photos already uploaded will be listed as new and can be uploaded again.</string>
+    <string name="clear">Clear</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete_warning">Each photo is permanently deleted from the memory card once Google Photos has saved it.</string>
+    <string name="delete_confirm">Delete after upload</string>
 </resources>

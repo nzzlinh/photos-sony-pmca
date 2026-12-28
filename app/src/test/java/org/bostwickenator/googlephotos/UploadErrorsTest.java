@@ -14,4 +14,9 @@ public class UploadErrorsTest {
         assertFalse(UploadErrors.describe(new IOException("access_token=secret")).contains("secret"));
         assertFalse(UploadErrors.describe(new IOException("TLS 1.2 unavailable on camera")).contains("relay"));
     }
+    @Test public void missingSignInAsksForOne() {
+        assertTrue(AuthenticationManager.needsSignIn(new IOException(new AuthenticationManager.NotSignedIn())));
+        assertFalse(AuthenticationManager.needsSignIn(new SocketTimeoutException()));
+        assertFalse(AuthenticationManager.needsSignIn(new GooglePhotosClient.UploadFailure("Unauthorized", 401)));
+    }
 }

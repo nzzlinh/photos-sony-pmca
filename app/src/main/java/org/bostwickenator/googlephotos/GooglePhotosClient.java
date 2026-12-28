@@ -13,11 +13,38 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.URL;
+import java.net.UnknownHostException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 
 public class GooglePhotosClient {
+    private static final int COPY_BUFFER_SIZE = 64 * 1024;
+    private static final String HOST = "photoslibrary.googleapis.com";
+    static final String SETTING_FAST_UPLOAD = "upload_fast";
     final Credential credential;
+    private UploadSession interruptedUpload;
+    private PhotoStream photoStream;
+    private UploadGuard guard;
+    private int streamFailures;
+    private static final int RECONNECTS = 4;
+    private static class UploadSession {
+        final File file;
+        final long size, modified;
+        final URL url;
+        final int granularity;
+        UploadSession(File file, long size, long modified, URL url, int granularity) {
+            this.file = file; this.size = size; this.modified = modified;
+            this.url = url; this.granularity = granularity;
+        }
+        boolean matches(File photo) {
+            return file.equals(photo) && size == photo.length() && modified == photo.lastModified();
+        }
+    }
     public GooglePhotosClient(Credential credential) { this.credential = credential; }
 
     void refreshAuthorization() throws IOException {
@@ -32,12 +59,34 @@ public class GooglePhotosClient {
         void recoverConnection() throws IOException;
     }
     protected int uploadCap() {
-        return SettingsStore.getSettingsStore().getBoolean("upload_large_blocks", false) ? 4 * 1024 * 1024 : 2 * 1024 * 1024;
+        return SettingsStore.getSettingsStore().getBoolean("upload_small_blocks", false) ? 2 * 1024 * 1024 : 6 * 1024 * 1024;
     }
     protected boolean freshConnections() {
         return SettingsStore.getSettingsStore().getBoolean("upload_fresh_connections", false);
     }
+    protected boolean rawStreaming() {
+        return SettingsStore.getSettingsStore().getBoolean("upload_raw_streaming", false);
+    }
+    protected boolean fastUpload() {
+        SettingsStore settings = SettingsStore.getSettingsStore();
+        if (!settings.getBoolean(SETTING_FAST_UPLOAD, true)) return false;
+        try {
+            if (guard == null) guard = new UploadGuard(FileGetter.getFile("FAST.TMP"));
+            if (guard.begin()) return true;
+            log("Upload mode: fast upload turned off, the camera restarted during the last one");
+            settings.putBoolean(SETTING_FAST_UPLOAD, false);
+        } catch (IOException e) { log("Upload mode: fast upload unavailable, card marker not written"); }
+        return false;
+    }
+    protected PhotoStream createStream() { return new PhotoStream(HOST, 443); }
     protected void log(String message) { Logger.info(message); }
+    /** Releases the kept connection once a batch has ended. */
+    void close() {
+        if (photoStream != null) photoStream.close();
+        photoStream = null;
+        streamFailures = 0;
+        if (guard != null) guard.end();
+    }
     protected HttpsURLConnection open(URL url, String contentType) throws IOException {
         HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
         connection.setConnectTimeout(15000);
@@ -52,16 +101,162 @@ public class GooglePhotosClient {
         return connection;
     }
     private HttpsURLConnection open(String path, String type) throws IOException {
-        return open(new URL("https://photoslibrary.googleapis.com/v1/" + path), type);
+        return open(new URL("https://" + HOST + "/v1/" + path), type);
     }
     public void httpPhotoPost(File file) throws Exception { httpPhotoPost(file, null); }
     public void httpPhotoPost(File file, UploadControl control) throws Exception {
+        long started = milliseconds(), size = file.length();
+        String token = uploadMedia(file, control);
+        checkCancelled(control);
+        long saving = milliseconds();
+        createMediaItem(token);
+        long elapsed = milliseconds() - started;
+        log("Upload file confirmed: bytes=" + size + " ms=" + elapsed + " saveMs="
+                + (milliseconds() - saving) + " bytesPerSecond=" + size * 1000L / Math.max(1, elapsed));
+    }
+    String uploadMedia(File file, UploadControl control) throws Exception {
+        return finishMedia(beginMedia(file, control), control);
+    }
+    /** A photo whose bytes are sent. The token is still missing while Google's answer to a fast upload is due. */
+    static class MediaUpload {
+        final File file;
+        final long size, started = milliseconds();
+        private PhotoStream.Upload stream;
+        private String token;
+        MediaUpload(File file) { this.file = file; size = file.length(); }
+        boolean finished() { return token != null; }
+    }
+    MediaUpload beginMedia(File file, UploadControl control) throws Exception {
+        MediaUpload upload = new MediaUpload(file);
         checkCancelled(control);
         log("Upload phase: token check");
         refreshAuthorization();
-        String token = resumable(file, control);
+        long size = upload.size;
+        if (size <= 0) throw new UploadFailure("Photo is empty or unavailable.");
+        int cap = memoryCap();
+        if (interruptedUpload != null && !interruptedUpload.matches(file)) interruptedUpload = null;
+        boolean fast = interruptedUpload == null && streamFailures < 2 && fastUpload();
+        if (interruptedUpload == null && (fast || size <= cap || (rawStreaming() && size <= Integer.MAX_VALUE))) {
+            try {
+                if (fast) upload.stream = stream(file, control);
+                else upload.token = size <= cap ? direct(file, control, upload.started, cap)
+                        : rawStream(file, control, upload.started);
+            } catch (IOException e) {
+                upload.token = retryResumable(file, control, fast ? "fast stream" : size <= cap ? "direct" : "raw stream", e);
+            }
+        } else upload.token = resumable(file, control);
+        return upload; // Even after a stop: all bytes are there, so the photo can still be saved.
+    }
+    /** Returns the upload token. Uploads must be finished in the order they were begun. */
+    String finishMedia(MediaUpload upload, UploadControl control) throws Exception {
+        if (upload.token != null) return upload.token;
+        try {
+            PhotoStream.Response reply = upload.stream.finish(control);
+            if (reply.status < 200 || reply.status >= 300)
+                throw new UploadFailure(httpMessage("Fast stream", reply.status), reply.status);
+            String token = reply.body.trim();
+            if (token.isEmpty()) throw new UploadFailure("Google returned no final upload token.");
+            streamFailures = 0;
+            long elapsed = milliseconds() - upload.started;
+            log("Upload bytes complete: bytes=" + upload.size + " ms=" + elapsed + " bytesPerSecond="
+                    + upload.size * 1000L / Math.max(1, elapsed));
+            upload.token = token;
+        } catch (IOException e) {
+            upload.token = retryResumable(upload.file, control, "fast stream", e);
+        }
+        return upload.token;
+    }
+    private String retryResumable(File file, UploadControl control, String mode, IOException e) throws Exception {
         checkCancelled(control);
-        createMediaItem(token);
+        if (e instanceof UploadFailure && ((UploadFailure) e).httpCode < 500) throw e;
+        // No media item exists yet; failed raw bytes can be restarted safely.
+        if ("fast stream".equals(mode) && !unreachable(e)) streamFailures++;
+        log("Upload phase: " + mode + " failed [" + e.getClass().getSimpleName() + ": " + e.getMessage()
+                + "], retry with resumable upload");
+        for (int attempt = 1; ; attempt++) {
+            if (control != null) control.recoverConnection();
+            try { return resumable(file, control); }
+            catch (IOException lost) {
+                checkCancelled(control);
+                if (control == null || attempt == RECONNECTS || !unreachable(lost)) throw lost;
+                log("Upload phase: network still unreachable [" + lost.getClass().getSimpleName() + "], attempt=" + attempt);
+            }
+        }
+    }
+    /** The network itself is gone, as after a Wi-Fi drop; the camera may report it as connected for a few seconds more. */
+    static boolean unreachable(IOException e) {
+        return e instanceof ConnectException || e instanceof NoRouteToHostException || e instanceof UnknownHostException;
+    }
+    static int boundedCap(int requested, long headroom) {
+        // Reserve three quarters for the UI, TLS and firmware-dependent copies.
+        return (int) Math.min(requested, Math.max(0, headroom / 4));
+    }
+    private int memoryCap() {
+        Runtime runtime = Runtime.getRuntime();
+        long headroom = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory();
+        int cap = boundedCap(uploadCap(), headroom);
+        log("Upload memory: headroom=" + headroom + " cap=" + cap);
+        return cap;
+    }
+    private static String contentType(File file) {
+        String name = file.getName().toLowerCase(java.util.Locale.US);
+        return name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".mp4") ? "video/mp4" : "application/octet-stream";
+    }
+    private String direct(File file, UploadControl control, long started, int cap) throws Exception {
+        RandomAccessFile input = new RandomAccessFile(file, "r");
+        try {
+            int count = (int) input.length();
+            if (count <= 0 || count != file.length() || count > cap)
+                throw new UploadFailure("Photo size or available memory changed; retry this file.");
+            checkCancelled(control);
+            log("Upload mode: direct bytes=" + count);
+            HttpsURLConnection request = open("uploads", "application/octet-stream");
+            request.setRequestProperty("X-Goog-Upload-Protocol", "raw");
+            request.setRequestProperty("X-Goog-Upload-File-Name", file.getName());
+            request.setRequestProperty("X-Goog-Upload-Content-Type", contentType(file));
+            String token = post(request, input, count, "Direct", new byte[COPY_BUFFER_SIZE]).body.trim();
+            if (token.isEmpty()) throw new UploadFailure("Google returned no final upload token.");
+            long elapsed = milliseconds() - started;
+            log("Upload bytes complete: bytes=" + count + " ms=" + elapsed + " bytesPerSecond="
+                    + count * 1000L / Math.max(1, elapsed));
+            if (control != null) control.progress(count, count, elapsed);
+            return token;
+        } finally { input.close(); }
+    }
+    private PhotoStream.Upload stream(File file, UploadControl control) throws Exception {
+        long size = file.length(), started = milliseconds();
+        log("Upload mode: fast stream bytes=" + size);
+        if (photoStream == null) photoStream = createStream();
+        PhotoStream.Upload upload = photoStream.begin("/v1/uploads",
+                PhotoStream.header("Authorization", "Bearer " + credential.getAccessToken())
+                        + PhotoStream.header("Content-Type", "application/octet-stream")
+                        + PhotoStream.header("X-Goog-Upload-Protocol", "raw")
+                        + PhotoStream.header("X-Goog-Upload-File-Name", file.getName())
+                        + PhotoStream.header("X-Goog-Upload-Content-Type", contentType(file)),
+                file, !freshConnections(), control);
+        if (control != null) control.progress(size, size, Math.max(1, milliseconds() - started));
+        return upload;
+    }
+    private String rawStream(File file, UploadControl control, long started) throws Exception {
+        RandomAccessFile input = new RandomAccessFile(file, "r");
+        try {
+            int count = (int) input.length();
+            if (count <= 0 || count != file.length())
+                throw new UploadFailure("Photo size changed before upload; retry this file.");
+            checkCancelled(control);
+            log("Upload mode: raw-stream bytes=" + count);
+            HttpsURLConnection request = open("uploads", "application/octet-stream");
+            request.setRequestProperty("X-Goog-Upload-Protocol", "raw");
+            request.setRequestProperty("X-Goog-Upload-File-Name", file.getName());
+            request.setRequestProperty("X-Goog-Upload-Content-Type", contentType(file));
+            String token = post(request, input, count, "Raw stream", new byte[COPY_BUFFER_SIZE], true).body.trim();
+            if (token.isEmpty()) throw new UploadFailure("Google returned no final upload token.");
+            long elapsed = milliseconds() - started;
+            log("Upload bytes complete: bytes=" + count + " ms=" + elapsed + " bytesPerSecond="
+                    + count * 1000L / Math.max(1, elapsed));
+            if (control != null) control.progress(count, count, elapsed);
+            return token;
+        } finally { input.close(); }
     }
     private static void checkCancelled(UploadControl control) throws InterruptedIOException {
         if (Thread.currentThread().isInterrupted() || (control != null && control.isCancelled()))
@@ -71,7 +266,7 @@ public class GooglePhotosClient {
     static URL sessionUrl(String value) throws IOException {
         try {
             URL url = new URL(value);
-            if (!"https".equals(url.getProtocol()) || !"photoslibrary.googleapis.com".equals(url.getHost())
+            if (!"https".equals(url.getProtocol()) || !HOST.equals(url.getHost())
                     || url.getUserInfo() != null || (url.getPort() != -1 && url.getPort() != 443)) throw new IOException();
             return url;
         } catch (Exception e) { throw new UploadFailure("Invalid Google upload session URL."); }
@@ -83,18 +278,30 @@ public class GooglePhotosClient {
     private static class Reply {
         String body, session, granularity, status, received;
     }
-    private Reply post(HttpsURLConnection connection, RandomAccessFile input, int count, String stage) throws IOException {
+    private Reply post(HttpsURLConnection connection, RandomAccessFile input, int count, String stage,
+                       byte[] copyBuffer) throws IOException {
+        return post(connection, input, count, stage, copyBuffer, false);
+    }
+    private Reply post(HttpsURLConnection connection, RandomAccessFile input, int count, String stage,
+                       byte[] copyBuffer, boolean chunked) throws IOException {
         boolean success = false;
         OutputStream output = null;
         long started = milliseconds();
         try {
-            // Default buffered requests avoid the streaming paths active during the observed resets.
-            // Buffering is bounded by one resumable block, never the entire photo.
-            connection.setRequestProperty("Content-Length", Integer.toString(count));
+            if (chunked) {
+                // Android 2.3 honors this header without activating its newer streaming APIs.
+                // Those APIs caused camera resets during earlier hardware tests.
+                connection.setRequestProperty("Transfer-Encoding", "chunked");
+            } else {
+                // Default buffered requests avoid the streaming paths active during the observed resets.
+                // Resumable requests are bounded by one block; raw requests are admitted only when
+                // the entire request fits the memory budget.
+                connection.setRequestProperty("Content-Length", Integer.toString(count));
+            }
             log("Upload phase: " + stage + " connect");
             output = connection.getOutputStream();
             long connected = milliseconds();
-            copyBlock(input, output, count);
+            if (input != null) copyBlock(input, output, count, copyBuffer);
             output.flush();
             long copied = milliseconds();
             log("Upload phase: " + stage + " response");
@@ -115,34 +322,51 @@ public class GooglePhotosClient {
         }
     }
     private String resumable(File file, UploadControl control) throws Exception {
-        long size = file.length(), started = milliseconds();
+        long size = file.length(), modified = file.lastModified(), started = milliseconds();
         if (size <= 0) throw new UploadFailure("Photo is empty or unavailable.");
-        HttpsURLConnection start = open("uploads", "application/octet-stream");
-        start.setRequestProperty("X-Goog-Upload-Protocol", "resumable");
-        start.setRequestProperty("X-Goog-Upload-Command", "start");
-        start.setRequestProperty("X-Goog-Upload-Raw-Size", Long.toString(size));
-        start.setRequestProperty("X-Goog-Upload-File-Name", file.getName());
-        String name = file.getName().toLowerCase(java.util.Locale.US);
-        start.setRequestProperty("X-Goog-Upload-Content-Type", name.endsWith(".jpg") ? "image/jpeg" :
-                name.endsWith(".mp4") ? "video/mp4" : "application/octet-stream");
-        Reply initial = post(start, null, 0, "Session");
-        URL session = sessionUrl(initial.session);
-        int granularity;
-        try { granularity = Integer.parseInt(initial.granularity); }
-        catch (Exception e) { throw new UploadFailure("Google returned an invalid upload block size."); }
-        long headroom = Runtime.getRuntime().maxMemory() - Runtime.getRuntime().totalMemory() + Runtime.getRuntime().freeMemory();
-        int cap = (int) Math.min(uploadCap(), Math.max(0, headroom / 4));
+        long offset = 0;
+        if (interruptedUpload != null && !interruptedUpload.matches(file)) interruptedUpload = null;
+        if (interruptedUpload != null) {
+            try {
+                Reply state = queryUpload(interruptedUpload.url);
+                if ("active".equals(state.status)) {
+                    offset = acceptedOffset(state, size);
+                    log("Upload retry: resumed accepted=" + offset + "/" + size);
+                    if (control != null) control.progress(offset, size, Math.max(1, milliseconds() - started));
+                } else interruptedUpload = null; // No media was created; restart terminated byte sessions safely.
+            } catch (UploadFailure e) {
+                if (e.httpCode != 404 && e.httpCode != 410) throw e;
+                interruptedUpload = null;
+            }
+        }
+        if (interruptedUpload == null) {
+            HttpsURLConnection start = open("uploads", "application/octet-stream");
+            start.setRequestProperty("X-Goog-Upload-Protocol", "resumable");
+            start.setRequestProperty("X-Goog-Upload-Command", "start");
+            start.setRequestProperty("X-Goog-Upload-Raw-Size", Long.toString(size));
+            start.setRequestProperty("X-Goog-Upload-File-Name", file.getName());
+            start.setRequestProperty("X-Goog-Upload-Content-Type", contentType(file));
+            Reply initial = post(start, null, 0, "Session", null);
+            URL session = sessionUrl(initial.session);
+            int granularity;
+            try { granularity = Integer.parseInt(initial.granularity); }
+            catch (Exception e) { throw new UploadFailure("Google returned an invalid upload block size."); }
+            interruptedUpload = new UploadSession(file, size, modified, session, granularity);
+        }
+        URL session = interruptedUpload.url;
+        int granularity = interruptedUpload.granularity;
+        int cap = memoryCap();
         if (granularity <= 0 || granularity > cap) throw new UploadFailure("Insufficient memory for Google's upload block size.");
         cap = cap / granularity * granularity;
-        int block = Math.max(granularity, Math.min(cap, 256 * 1024) / granularity * granularity);
-        long offset = 0;
+        int block = cap;
         int recoveries = 0;
         log("Upload mode: resumable granularity=" + granularity + " cap=" + cap + " fresh=" + freshConnections());
         RandomAccessFile input = new RandomAccessFile(file, "r");
+        byte[] copyBuffer = new byte[COPY_BUFFER_SIZE];
         try {
             while (true) {
                 checkCancelled(control);
-                if (input.length() != size) throw new UploadFailure("Photo size changed during upload.");
+                if (input.length() != size || file.lastModified() != modified) throw new UploadFailure("Photo changed during upload.");
                 int count = (int) Math.min(block, size - offset);
                 boolean last = offset + count == size;
                 input.seek(offset);
@@ -152,20 +376,16 @@ public class GooglePhotosClient {
                 long blockStarted = milliseconds();
                 log("Upload block: offset=" + offset + " bytes=" + count);
                 Reply reply;
-                try { reply = post(request, input, count, "Block"); }
+                try { reply = post(request, input, count, "Block", copyBuffer); }
                 catch (IOException e) {
                     checkCancelled(control);
                     if (e instanceof UploadFailure && (((UploadFailure) e).httpCode < 500)) throw e;
                     if (++recoveries > 2) throw e;
                     log("Upload phase: recover and query accepted offset");
                     if (control != null) control.recoverConnection();
-                    HttpsURLConnection query = open(session, "application/octet-stream");
-                    query.setRequestProperty("X-Goog-Upload-Command", "query");
-                    Reply state = post(query, null, 0, "Query");
+                    Reply state = queryUpload(session);
                     if (!"active".equals(state.status)) throw new UploadFailure("Upload session ended without a token; retry this file.");
-                    try { offset = Long.parseLong(state.received); }
-                    catch (Exception invalid) { throw new UploadFailure("Invalid Google upload offset."); }
-                    if (offset < 0 || offset > size) throw new UploadFailure("Google upload offset exceeds the file.");
+                    offset = acceptedOffset(state, size);
                     block = Math.max(granularity, block / 2 / granularity * granularity);
                     continue;
                 }
@@ -177,6 +397,7 @@ public class GooglePhotosClient {
                 if (last) {
                     String token = reply.body.trim();
                     if (token.isEmpty()) throw new UploadFailure("Google returned no final upload token.");
+                    interruptedUpload = null;
                     log("Upload bytes complete: bytes=" + size + " ms=" + elapsed + " bytesPerSecond="
                             + size * 1000L / Math.max(1, elapsed));
                     return token;
@@ -185,23 +406,53 @@ public class GooglePhotosClient {
             }
         } finally { input.close(); }
     }
+    private Reply queryUpload(URL session) throws IOException {
+        HttpsURLConnection query = open(session, "application/octet-stream");
+        query.setRequestProperty("X-Goog-Upload-Command", "query");
+        return post(query, null, 0, "Query", null);
+    }
+    private static long acceptedOffset(Reply state, long size) throws IOException {
+        long offset;
+        try { offset = Long.parseLong(state.received); }
+        catch (Exception invalid) { throw new UploadFailure("Invalid Google upload offset."); }
+        if (offset < 0 || offset > size) throw new UploadFailure("Google upload offset exceeds the file.");
+        return offset;
+    }
     public void createMediaItem(String uploadToken) throws Exception {
-        JsonObject simple = new JsonObject(); simple.addProperty("uploadToken", uploadToken);
-        JsonObject item = new JsonObject(); item.add("simpleMediaItem", simple);
-        JsonArray items = new JsonArray(); items.add(item);
+        MediaResult result = createMediaItems(Collections.singletonList(uploadToken)).get(0);
+        if (result.problem != null) throw new UploadFailure("Saving photo: " + result.problem
+                + (result.uncertain ? " Check Google Photos before retrying." : ""));
+    }
+    /** Google decides about each photo on its own: some may be saved and others not. */
+    List<MediaResult> createMediaItems(List<String> uploadTokens) throws Exception {
+        if (uploadTokens == null || uploadTokens.isEmpty()) throw new UploadFailure("No upload tokens to save.");
+        refreshAuthorization(); // Large files can outlast the access token.
+        JsonArray items = new JsonArray();
+        for (String uploadToken : uploadTokens) {
+            if (uploadToken == null || uploadToken.trim().isEmpty()) throw new UploadFailure("Google returned no upload token.");
+            JsonObject simple = new JsonObject(); simple.addProperty("uploadToken", uploadToken);
+            JsonObject item = new JsonObject(); item.add("simpleMediaItem", simple);
+            items.add(item);
+        }
         JsonObject body = new JsonObject(); body.add("newMediaItems", items);
         byte[] bytes = body.toString().getBytes("UTF-8");
-        log("Upload phase: create media request");
+        String stage = uploadTokens.size() == 1 ? "Saving photo" : "Saving photos";
+        long started = milliseconds();
+        log("Upload phase: create media request count=" + uploadTokens.size());
         HttpsURLConnection connection = open("mediaItems:batchCreate", "application/json");
         boolean success = false;
         try {
+            connection.setRequestProperty("Content-Length", Integer.toString(bytes.length));
             OutputStream output = connection.getOutputStream();
             try {
                 output.write(bytes); output.flush();
                 log("Upload phase: read media response");
-                validateMediaResponse(response(connection, "Saving photo"));
-                log("Upload phase: media confirmed");
+                List<MediaResult> results = mediaResults(response(connection, stage), uploadTokens);
+                int confirmed = 0;
+                for (MediaResult result : results) if (result.problem == null) confirmed++;
+                log("Upload phase: media confirmed count=" + confirmed + " of=" + uploadTokens.size() + " ms=" + (milliseconds() - started));
                 success = true;
+                return results;
             } finally { try { output.close(); } catch (IOException ignored) {} }
         } finally { if (!success || freshConnections()) connection.disconnect(); }
     }
@@ -226,27 +477,56 @@ public class GooglePhotosClient {
                 code >= 500 ? "Google server error; retry later." : "Request rejected; check file type and size.";
         return stage + " HTTP " + code + ": " + reason;
     }
-    static void validateMediaResponse(String body) throws IOException {
+    /** What Google answered about one photo. */
+    static class MediaResult {
+        /** Null once saved. */
+        final String problem;
+        /** The photo may have been saved without Google saying so. */
+        final boolean uncertain;
+        /** The next photos would fail in the same way. */
+        final boolean ends;
+        MediaResult(String problem, boolean uncertain, boolean ends) {
+            this.problem = problem; this.uncertain = uncertain; this.ends = ends;
+        }
+    }
+    /** One result per token, in their order. Fails only when the answer does not cover every photo. */
+    static List<MediaResult> mediaResults(String body, List<String> uploadTokens) throws IOException {
         try {
-            JsonArray results = new JsonParser().parse(body).getAsJsonObject().getAsJsonArray("newMediaItemResults");
-            if (results == null || results.size() != 1) throw new UploadFailure("Saving photo returned no confirmed result.");
-            JsonObject result = results.get(0).getAsJsonObject();
-            JsonObject status = result.getAsJsonObject("status");
-            int code = status != null && status.has("code") ? status.get("code").getAsInt() : 0;
-            if (code != 0) {
-                String reason = code == 3 ? "Unsupported file or invalid upload token." :
-                        code == 7 ? "Account access denied." : code == 8 ? "Quota or storage limit reached." :
-                        code == 16 ? "Sign-in expired." : "Google could not create this photo.";
-                throw new UploadFailure("Saving photo status " + code + ": " + reason);
+            int expected = uploadTokens.size();
+            JsonArray answers = new JsonParser().parse(body).getAsJsonObject().getAsJsonArray("newMediaItemResults");
+            MediaResult[] results = new MediaResult[expected];
+            if (expected == 0 || answers == null || answers.size() != expected) throw incomplete(expected);
+            for (int i = 0; i < expected; i++) {
+                JsonObject answer = answers.get(i).getAsJsonObject();
+                int index = answer.has("uploadToken") ? uploadTokens.indexOf(answer.get("uploadToken").getAsString()) : i;
+                if (index < 0 || results[index] != null) throw incomplete(expected);
+                results[index] = mediaResult(answer);
             }
-            JsonObject media = result.getAsJsonObject("mediaItem");
-            if (media == null || !media.has("id") || media.get("id").getAsString().isEmpty())
-                throw new UploadFailure("Saving photo was not confirmed. Check Google Photos before retrying.");
+            return Arrays.asList(results);
         } catch (UploadFailure e) { throw e; }
         catch (RuntimeException e) { throw new UploadFailure("Invalid response while saving photo. Check Google Photos before retrying."); }
     }
+    private static UploadFailure incomplete(int expected) {
+        return new UploadFailure(expected == 1 ? "Saving photo returned no confirmed result." : "Saving photos returned an incomplete result.");
+    }
+    private static MediaResult mediaResult(JsonObject answer) {
+        JsonObject status = answer.getAsJsonObject("status");
+        int code = status != null && status.has("code") ? status.get("code").getAsInt() : 0;
+        if (code != 0) {
+            String reason = code == 3 ? "Unsupported file or invalid upload token." :
+                    code == 7 ? "Account access denied." : code == 8 ? "Quota or storage limit reached." :
+                    code == 16 ? "Sign-in expired." : "Google could not create this photo.";
+            return new MediaResult(reason + " (status " + code + ")", false, code == 7 || code == 8 || code == 16);
+        }
+        JsonObject media = answer.getAsJsonObject("mediaItem");
+        if (media == null || !media.has("id") || media.get("id").getAsString().isEmpty())
+            return new MediaResult("Not confirmed by Google.", true, true);
+        return new MediaResult(null, false, false);
+    }
     static void copyBlock(RandomAccessFile input, OutputStream output, int count) throws IOException {
-        byte[] buffer = new byte[Math.min(64 * 1024, Math.max(1, count))];
+        copyBlock(input, output, count, new byte[Math.min(COPY_BUFFER_SIZE, Math.max(1, count))]);
+    }
+    private static void copyBlock(RandomAccessFile input, OutputStream output, int count, byte[] buffer) throws IOException {
         int remaining = count;
         while (remaining > 0) {
             int read = input.read(buffer, 0, Math.min(buffer.length, remaining));

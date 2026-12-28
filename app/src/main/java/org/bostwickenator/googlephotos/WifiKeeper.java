@@ -3,6 +3,7 @@ package org.bostwickenator.googlephotos;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
 import com.github.ma1co.pmcademo.app.Logger;
@@ -47,6 +48,14 @@ final class WifiKeeper {
         }
         running = true;
         handler.post(check);
+        Logger.info("Wi-Fi keep-alive: started");
+    }
+    /** Link rate and signal strength for the log. */
+    String link() {
+        try {
+            WifiInfo info = wifi.getConnectionInfo();
+            return "mbps=" + info.getLinkSpeed() + " signalDbm=" + info.getRssi();
+        } catch (RuntimeException unavailable) { return "unavailable"; }
     }
     void setTransferActive(boolean active) { transferActive = active; }
     void refresh() {
@@ -54,9 +63,19 @@ final class WifiKeeper {
         handler.removeCallbacks(check);
         handler.post(check);
     }
+    void reconnect() {
+        if (!running || transferActive) return;
+        try {
+            if (!wifi.isWifiEnabled()) wifi.setWifiEnabled(true);
+            else wifi.reconnect();
+        } catch (SecurityException e) { Logger.error("Wi-Fi reconnect permission denied"); }
+        refresh();
+    }
     void stop() {
+        boolean wasRunning = running;
         running = false;
         handler.removeCallbacks(check);
         if (lock.isHeld()) lock.release();
+        if (wasRunning) Logger.info("Wi-Fi keep-alive: stopped");
     }
 }

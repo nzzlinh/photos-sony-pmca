@@ -46,6 +46,11 @@
             android:layout_height="wrap_content"
             android:text="@string/https_check_hint" />
         <CheckBox
+            android:id="@+id/checkBoxFastUpload"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/upload_fast" />
+        <CheckBox
             android:id="@+id/checkBoxTestChunked"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -55,7 +60,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/test_large_buffer" />
+        <CheckBox
+            android:id="@+id/checkBoxRawStreaming"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/upload_raw_streaming" />
     </LinearLayout>
 
 </ScrollView>
-

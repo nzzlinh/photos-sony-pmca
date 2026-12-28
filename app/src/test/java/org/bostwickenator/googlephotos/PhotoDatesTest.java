@@ -16,6 +16,12 @@ public class PhotoDatesTest {
         assertFalse(PhotoDates.sameDay(null, latest));
         assertFalse(PhotoDates.sameDay(latest, ""));
     }
+    @Test public void daysArePackedIntoRuns() {
+        assertEquals("2026-10-06*2/*1/2026-10-06*1/2026-10-07*3", PhotoDates.runs(java.util.Arrays.asList("2026-10-06", "2026-10-06",
+                null, "2026-10-06", "2026-10-07", "2026-10-07", "2026-10-07")));
+        assertEquals("*2", PhotoDates.runs(java.util.Arrays.asList((String) null, null)));
+        assertEquals("", PhotoDates.runs(java.util.Collections.<String>emptyList()));
+    }
     @Test public void bulkDatesAndDcfPairsUseStrictLocalCaptureTimes() {
         assertEquals("2026-10-06 00:00:07", PhotoDates.databaseDate("20261006", "7"));
         assertEquals("2026-10-06 23:59:59", PhotoDates.databaseDate("2026-10-06", "23:59:59"));
@@ -34,5 +40,7 @@ public class PhotoDatesTest {
         assertEquals(PhotoDates.dcfKey(jpeg), PhotoDates.dcfKey(raw));
         assertNotEquals(PhotoDates.dcfKey(jpeg), PhotoDates.dcfKey(new java.io.File("/DCIM/101MSDCF/DSC00001.JPG")));
         assertEquals("", PhotoDates.dcfKey(new java.io.File("/photos/picture.jpg")));
+        assertEquals(PhotoDates.key(jpeg), PhotoDates.key(raw));
+        assertEquals("PHOTOS/PICTURE.JPG", PhotoDates.key(new java.io.File("/photos/picture.jpg")));
     }
 }

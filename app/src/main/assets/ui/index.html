@@ -3,45 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'">
-<title>STG-SYNC</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'">
+<title>Photos</title>
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <div id="app">
-    <div id="status-bar"><b>STG-SYNC</b><span id="storage">SD —</span><span class="status-right"><span id="wifi">Wi-Fi —</span><span id="battery">—</span></span></div>
     <main id="main">
         <section id="screen-menu" class="screen active">
-            <div class="menu-grid">
-                <button id="sync-today" data-action="quick"><strong id="sync-title">Sync Today</strong></button>
-                <button id="nav-gallery" data-action="gallery"><strong>Select Photos</strong></button>
-                <button id="nav-settings" data-action="settings"><strong>Settings</strong></button>
-                <button id="exit-app" data-action="exit"><strong>Exit</strong></button>
+            <header><h1>Photos</h1><span id="wifi" class="status-chip">Wi-Fi —</span></header>
+            <div class="panel home-panel">
+                <div class="home-summary">
+                    <div class="upload-ring"><canvas id="backup-ring" width="176" height="176"></canvas><div class="ring-value"><strong id="sync-count">—</strong><span>to upload</span></div></div>
+                    <div id="backup-count">Card not scanned</div>
+                </div>
+                <div class="home-actions">
+                    <p id="home-note" class="muted">Google Photos · original size</p>
+                    <button id="nav-signin" data-action="signin">Sign in with phone</button>
+                    <button id="sync-today" data-action="quick" class="primary"><span class="upload-icon">↥</span> <strong id="sync-title">Upload</strong></button>
+                    <button id="nav-gallery" data-action="gallery">Choose photos</button>
+                    <button id="nav-scan" data-action="scan">Start scanning</button>
+                    <button id="nav-settings" data-action="settings">Settings</button>
+                </div>
             </div>
-            <div class="menu-bottom"><span id="library-count">Reading card…</span><span id="photo-date">Photo date —</span></div>
+            <div class="key-bar"><span class="hint"><b>WHEEL</b> Move</span><span class="hint"><b>OK</b> Select</span><span class="hint"><b>MENU</b> <span id="menu-exit">Exit</span></span></div>
+            <div class="library-meta"><span id="library-count">Card not scanned</span><span id="photo-date">Photo date —</span><span id="storage">SD —</span><span id="battery">—</span></div>
         </section>
         <section id="screen-gallery" class="screen">
-            <div class="section-heading"><h1>Photos</h1><span id="selection-count">0 selected</span></div>
-            <div class="gallery-meta"><span id="filter-label">ALL</span><span id="page-label">1 / 1</span></div>
-            <div id="gallery-grid"></div><p id="empty-gallery">No photos</p>
-            <div class="gallery-footer">
-                <button data-action="menu">Menu</button><button id="fn-select-unuploaded" data-action="select-new">Fn: New</button><button id="toggle-filter" data-action="filter">C1: Filter</button><button data-action="previous">‹</button><button data-action="next">›</button><button id="start-upload" data-action="selected-upload">Upload</button>
+            <div id="gallery-grid"></div>
+            <header class="gallery-heading"><h1 id="gallery-title">Choose photos</h1><span id="selection-count" class="sr-only">0 selected</span><span id="gallery-total" class="sr-only"></span></header>
+            <p id="empty-gallery">No new photos</p>
+            <div class="gallery-footer key-bar">
+                <button data-action="menu"><b>MENU</b> Back</button>
+                <button id="tick-day" data-action="tick-day"><b>Fn</b> Day</button>
+                <button id="ticks" data-action="ticks"><b>C2</b> <span id="ticks-label">All new</span></button>
+                <button id="next-day" data-action="day"><b>PLAY</b> Next day</button>
+                <span id="page-hint"><b>DIAL</b> <span id="page-label">1/1</span></span>
             </div>
+            <button id="toggle-filter" data-action="filter" class="filter-switch" aria-label="Show new or all photos"><b>AEL</b><span id="filter-new">New</span><span id="filter-all">All</span><span id="filter-label" class="sr-only">NEW</span></button>
+            <button id="start-upload" data-action="selected-upload" class="primary"><span class="upload-icon">↥</span> C1: Upload <span id="upload-count">0</span></button>
         </section>
         <section id="screen-settings" class="screen">
-            <h1>Settings</h1>
-            <div class="settings-list">
-                <button data-action="raw"><strong>RAW (.ARW)</strong><span id="raw-state">ON</span></button>
-                <button data-action="keepAlive"><strong>Wi-Fi Keep-Alive</strong><span id="keepalive-state">ON</span></button>
-                <button data-action="signin"><strong>Google Photos</strong><span>Sign in</span></button>
+            <header><h1>Settings</h1></header>
+            <div class="panel settings-list">
+                <button data-action="raw"><strong>Include RAW (.ARW)</strong><span id="raw-state" class="toggle">ON</span></button>
+                <button data-action="keepAlive"><strong>Keep Wi-Fi connected</strong><span id="keepalive-state" class="toggle">ON</span></button>
+                <button data-action="signin"><strong>Google account</strong><span id="account-state">Sign in ›</span></button>
+                <button data-action="wifi"><strong>Wi-Fi network</strong><span>Choose ›</span></button>
+                <button data-action="legacySettings"><strong>More upload settings</strong><span>Open ›</span></button>
             </div>
-            <div class="settings-footer"><button data-action="menu">Menu</button><button data-action="wifi">Wi-Fi</button><button data-action="legacySettings">More</button></div>
+            <div class="settings-footer key-bar"><span class="hint"><b>WHEEL</b> Move</span><span class="hint"><b>OK</b> Change</span><button data-action="menu"><b>MENU</b> Back</button></div>
         </section>
-        <section id="screen-connecting" class="screen modal-screen">
-            <div class="modal"><h1>Connecting</h1><p id="connecting-status-detail">Checking Wi-Fi…</p><div class="track"><div id="connecting-progress-bar"></div></div><button data-action="cancel">Menu: Cancel</button></div>
+        <section id="screen-connecting" class="screen">
+            <header><h1>Connecting</h1></header>
+            <div class="panel connecting-panel"><div id="connecting-icon" class="state-icon" role="img" aria-label="Connecting"><span class="connection-arrow"></span></div><h2>Connect Google Photos</h2><p id="connecting-status-detail">Checking Wi-Fi…</p><div class="track"><div id="connecting-progress-bar"></div></div></div>
+            <div class="key-bar"><button data-action="cancel"><b>MENU</b> Cancel</button></div>
         </section>
-        <section id="screen-uploading" class="screen modal-screen">
-            <div class="modal"><h1 id="upload-title">Uploading</h1><div id="upload-filename">—</div><p id="upload-status-text" role="status">Preparing…</p><div class="track"><div id="upload-progress-bar"></div></div><button id="upload-control" data-action="cancel">Menu: Stop</button></div>
+        <section id="screen-uploading" class="screen">
+            <header><h1 id="upload-title">Uploading</h1><span id="upload-speed" class="status-chip">— MB/s</span></header>
+            <div class="panel upload-panel">
+                <div id="upload-thumbnail" class="upload-thumb"><span id="upload-filename">—</span></div>
+                <div class="upload-stats"><strong id="upload-percent">0%</strong><span id="upload-count-detail">0 of 0 photos</span><div class="track"><div id="upload-progress-bar"></div></div><p id="upload-status-text" role="status">Preparing…</p></div>
+                <div id="upload-segments" role="img" aria-label="Upload progress"></div>
+            </div>
+            <div class="upload-actions"><span>Original files · Google Photos</span><button id="upload-control" class="primary" data-action="cancel">Stop upload</button></div>
+            <div class="key-bar"><span class="hint"><b>OK</b> Stop upload</span><span class="hint"><b>MENU</b> Stop</span></div>
+        </section>
+        <section id="screen-result" class="screen">
+            <div id="result-panel" class="panel result-panel"><div class="result-content"><div id="result-icon" class="state-icon">✓</div><h2 id="result-title">Photos backed up</h2><p id="result-detail">Google Photos · Original files</p><div class="result-actions"><button id="result-done" class="primary" data-action="menu">Done</button><button id="result-network" data-action="wifi">Choose network</button></div></div></div>
+            <div class="key-bar"><span class="hint"><b>WHEEL</b> Move</span><span class="hint"><b>OK</b> <span id="result-ok-help">Done</span></span><span class="hint"><b>MENU</b> Back</span></div>
         </section>
     </main>
     <div id="notice" role="status"></div>

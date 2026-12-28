@@ -140,7 +140,7 @@ public class WifiSetupActivity extends Activity {
         } catch (Exception e){
             // noop
         }
-        this.startActivity(new Intent(this, LoginActivity.class));
+        this.startActivity(new Intent(this, SignInActivity.class));
         finish();
     }
 

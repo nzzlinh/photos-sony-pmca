@@ -2,67 +2,62 @@ package org.bostwickenator.googlephotos;
 
 import java.io.*;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Disposable capture-date cache. Upload history is stored separately in DB.TXT. */
+/**
+ * Disposable capture dates by photo key; an empty date means the photo is known to have none. The file lives on the
+ * card it describes. Upload history is separate, in DB.TXT.
+ */
 final class PhotoDateIndex {
-    private static final int VERSION = 1;
-    private final Map<String, Entry> entries = new HashMap<>();
-    private static class Entry {
-        long size, modified;
-        String capture;
-        Entry(long size, long modified, String capture) {
-            this.size = size; this.modified = modified; this.capture = capture;
-        }
+    private static final int VERSION = 2;
+    private final Map<String, String> dates = new HashMap<>();
+    private boolean changed;
+
+    String get(String key) { return dates.get(key); }
+    int size() { return dates.size(); }
+    boolean isChanged() { return changed; }
+    void put(String key, String capture) {
+        if (!capture.equals(dates.put(key, capture))) changed = true;
     }
-    String get(File file) {
-        Entry entry = entries.get(file.getAbsolutePath());
-        return entry != null && entry.size == file.length() && entry.modified == file.lastModified()
-                ? entry.capture : null;
-    }
-    void put(File file, String capture) {
-        if (capture != null && !capture.isEmpty())
-            entries.put(file.getAbsolutePath(), new Entry(file.length(), file.lastModified(), capture));
-    }
+    /** Drops photos that are no longer on the card. */
+    void retain(Set<String> keys) { if (dates.keySet().retainAll(keys)) changed = true; }
+
     static PhotoDateIndex load(File storage) {
         PhotoDateIndex index = new PhotoDateIndex();
         try {
-            DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(storage)));
+            DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(storage), 8192));
             try {
                 if (input.readInt() != VERSION) return index;
                 int count = input.readInt();
                 if (count < 0 || count > 100000) return index;
                 for (int i = 0; i < count; i++) {
-                    String path = input.readUTF();
-                    long size = input.readLong(), modified = input.readLong();
-                    String capture = input.readUTF();
-                    if (!PhotoDates.normalize(capture.replace('-', ':')).equals(capture)) throw new IOException();
-                    index.entries.put(path, new Entry(size, modified, capture));
+                    String key = input.readUTF(), capture = input.readUTF();
+                    if (!capture.isEmpty() && !PhotoDates.normalize(capture.replace('-', ':')).equals(capture))
+                        throw new IOException();
+                    index.dates.put(key, capture);
                 }
             } finally { input.close(); }
-        } catch (IOException ignored) { index.entries.clear(); }
+        } catch (IOException unusable) { index.dates.clear(); }
         return index;
     }
-    void save(File storage, List<File> files) {
-        File temporary = new File(storage.getPath() + ".tmp");
-        Map<String, Entry> current = new HashMap<>();
-        for (File file : files) {
-            if (get(file) != null) current.put(file.getAbsolutePath(), entries.get(file.getAbsolutePath()));
-        }
+    void save(File storage, File temporary) throws IOException {
+        boolean complete = false;
         try {
-            DataOutputStream output = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temporary)));
+            DataOutputStream output = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temporary), 8192));
             try {
                 output.writeInt(VERSION);
-                output.writeInt(current.size());
-                for (Map.Entry<String, Entry> record : current.entrySet()) {
-                    output.writeUTF(record.getKey());
-                    Entry entry = record.getValue();
-                    output.writeLong(entry.size); output.writeLong(entry.modified); output.writeUTF(entry.capture);
+                output.writeInt(dates.size());
+                for (Map.Entry<String, String> entry : dates.entrySet()) {
+                    output.writeUTF(entry.getKey());
+                    output.writeUTF(entry.getValue());
                 }
             } finally { output.close(); }
-            // A failed replacement leaves the old cache usable; never delete upload history.
-            if (!temporary.renameTo(storage)) temporary.delete();
-        } catch (IOException ignored) { temporary.delete(); }
+            // Some card drivers refuse to rename over an existing file.
+            if (!temporary.renameTo(storage) && !(storage.delete() && temporary.renameTo(storage)))
+                throw new IOException("rename failed");
+            changed = false;
+            complete = true;
+        } finally { if (!complete) temporary.delete(); }
     }
 }

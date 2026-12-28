@@ -25,7 +25,9 @@
         <activity android:name=".WifiSetupActivity"  android:noHistory="true"  android:label="@string/mainTitle">
         </activity>
         <activity android:name=".SettingsActivity" />
-        <activity android:name=".LoginActivity" android:noHistory="true" />
+        <activity android:name=".SignInActivity" android:screenOrientation="landscape"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
     </application>
 
 </manifest>

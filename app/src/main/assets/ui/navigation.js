@@ -1,24 +1,19 @@
 /* ES5 only: also shared with the executable navigation checks. */
 (function (root) {
-    function next(index, key, count, columns, gridCount) {
+    /* Lists of actions wrap around. */
+    function next(index, key, count) {
         if (!count) return -1;
-        var grid = gridCount > 0, inGrid = grid && index < gridCount;
-        if (grid) {
-            if (inGrid) {
-                if (key === 'right' && (index + 1) % columns && index + 1 < gridCount) return index + 1;
-                if (key === 'left' && index % columns) return index - 1;
-                if (key === 'down') return Math.min(index + columns, gridCount);
-                if (key === 'up') return Math.max(0, index - columns);
-            } else {
-                if (key === 'up') return gridCount - 1;
-                if (key === 'left') return Math.max(gridCount, index - 1);
-                if (key === 'right') return Math.min(count - 1, index + 1);
-            }
-            return index;
-        }
-        var delta = key === 'down' ? columns : key === 'up' ? -columns : key === 'right' ? 1 : -1;
-        return (index + delta + count) % count;
+        return (index + (key === 'down' || key === 'right' ? 1 : -1) + count) % count;
     }
-    root.STGNavigation = { next: next };
+    /* Photos are one long row cut into columns: moving runs on across rows and pages, and stops at both ends. */
+    function photo(index, key, count, columns) {
+        if (!count) return -1;
+        if (key === 'left') return Math.max(0, index - 1);
+        if (key === 'right') return Math.min(count - 1, index + 1);
+        if (key === 'up') return index < columns ? index : index - columns;
+        // A shorter last row is still reachable from every column.
+        return Math.floor(index / columns) === Math.floor((count - 1) / columns) ? index : Math.min(count - 1, index + columns);
+    }
+    root.STGNavigation = { next: next, photo: photo };
     if (typeof module !== 'undefined') module.exports = root.STGNavigation;
 }(this));

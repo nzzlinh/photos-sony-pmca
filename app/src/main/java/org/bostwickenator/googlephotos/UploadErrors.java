@@ -14,7 +14,7 @@ final class UploadErrors {
             if (cause instanceof TokenResponseException) {
                 TokenResponseException oauth = (TokenResponseException) cause;
                 String reason = oauth.getDetails() == null ? "" : oauth.getDetails().getError();
-                if ("invalid_grant".equals(reason)) return "Sign-in expired or revoked. Sign in again.";
+                if (AuthenticationManager.isRevoked(cause)) return "Sign-in expired or revoked. Sign in again.";
                 if ("invalid_client".equals(reason)) return "OAuth client rejected. Check client configuration.";
                 return "Google sign-in rejected (HTTP " + oauth.getStatusCode() + ").";
             }
