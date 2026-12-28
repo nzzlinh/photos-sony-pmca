@@ -1,8 +1,13 @@
-# STGUploader
-A tool that allows you to upload photos directly from your camera to Google Photos. This runs on Sony cameras using the [Sony-PMCA-RE framework](https://github.com/ma1co/Sony-PMCA-RE).
-Check the [offical website](https://www.stg-uploader.xyz/) for more infomation.
+# Photos for Sony cameras
 
-![Screenshot](https://www.stg-uploader.xyz/screenshot1.png "Screenshot 1")
+Uploads photos straight from a Sony camera to Google Photos, in original quality. It runs on cameras that
+support PlayMemories Camera Apps, using [Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE), and is tested on the
+a6000 with firmware 3.21.
+
+![Choosing photos on the camera](docs/screenshots/cursor-selected.png)
+
+Based on [STGUploader](https://github.com/Bostwickenator/STGUploader) by Alexander Gee, under the
+[MIT license](LICENSE.txt). Not affiliated with Sony or Google.
 
 ## Local development
 
@@ -35,33 +40,59 @@ public final class AuthCreds {
 }
 ```
 
-Empty values allow compilation only. Configure your own OAuth credentials
-locally before testing login and uploads. Do not commit credentials.
+Empty values allow compilation only. Use a Google **Web application** OAuth client
+whose redirect URI is the published `web/photos-login` page, and set the same
+client ID in `web/photos-login/app.js` and page address in `SignInRequest.java`.
+Do not commit the secret.
+
+## Sign in
+
+1. Connect the camera to Wi-Fi, open Photos and choose **Sign in with phone**.
+2. Scan the code on the camera with your phone and sign in to Google.
+3. Press OK on the camera and photograph the code the phone shows.
+
+The image quality must be JPEG or RAW+JPEG. The sign-in is stored on the memory
+card, so formatting the card signs you out.
 
 ## Large photo libraries
 
-Scanning traverses the card once and reads Sony capture dates in bulk when the
-provider supports it. A disposable private date index reuses unchanged photos
-on later scans, including after restarting the app. New or changed files are
-indexed again; missing dates and corrupt caches are retried. Scan timings and
-cache/metadata counters are recorded in `PRIVATE/STG/LOG.TXT` for camera profiling.
+The card is read only after **Start scanning** (or **Scan again**) on Home, and
+reading stops when you press MENU or leave the app. A scan lists `DCIM` by name,
+plus the clip folders when videos are enabled. Capture dates are kept in
+`PRIVATE/STG/DATES.IDX` on the card, so later scans read only the newest rows of
+the camera's photo database. Deleting that file is safe; the next scan rebuilds it.
+Timings are recorded in `PRIVATE/STG/LOG.TXT`.
 
 ## Upload performance
 
-Uploads use bounded resumable requests through the native HTTPS path, avoiding
-the streaming paths active during observed camera resets. Adaptive blocks grow
-from 256 KB toward 2 MB, allow connection reuse and report accepted-byte progress.
-Logs separate connection, copying and response timings. Settings → More provides
-optional fresh connections and a 4 MB cap for manual comparison. Actual throughput
-and firmware stability require camera measurements.
+**Fast upload** (Settings, on by default) sends each photo in one request over the
+camera's own TLS connection, reading the memory card while it sends. It turns
+itself off if the camera restarts during an upload. The next photo is
+sent while Google still answers for the previous one. When it is off or fails, uploads work as follows.
+
+Uploads use native HTTPS with ordinary buffered requests. Files that fit the
+memory budget use a single direct upload, skipping resumable session setup.
+Larger files use resumable blocks up to 6 MiB, capped at one quarter of available
+Java heap. Slow requests and recovery reduce the block size. A failed direct
+network request falls back to resumable upload before creating any media item.
+
+Logs report actual heap budget, request timings, accepted bytes, and whole-file
+time including media confirmation. Settings → More offers fresh connections
+and a smaller 2 MiB limit for comparison, plus an opt-in raw stream for large
+photos. The raw stream uses the legacy manual chunked header and falls back to
+resumable upload after a network failure. Camera speed and stability still need
+hardware verification. See [Google's upload protocol](https://developers.google.com/photos/library/guides/upload-media).
 
 ## Camera UI
 
 The interface opens directly to Sync Today, Select Photos, and Settings.
 Sync Today uses the latest capture date in the camera photo database and skips
-already uploaded files; it never uses the camera current-time API. Use the D-pad to navigate and center/OK to activate. In the
-gallery, OK toggles a photo, Fn selects new files, and C1 changes the filter;
-focus the Upload action to send your selection. Menu returns or requests a stop.
+already uploaded files; it never uses the camera current-time API. Select Photos
+hides already uploaded files by default. The wheel moves photo by photo, the top
+dial by page, the D-pad by photo or row, and PLAY jumps to the next day. OK ticks a
+photo, Fn the whole day, and C2 ticks all new photos or clears the ticks. AEL
+switches between New and All, and C1 uploads the ticked photos. Small embedded thumbnails load in the background for
+the visible page and the next one, and are cached in memory. Menu returns or requests a stop.
 
 See [the front-end handover](docs/frontend-handover.md) for the implementation,
 backend limitations, and validation commands. Google Photos remains the current
