@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" font-family="Helvetica, Arial, sans-serif">
+<rect width="960" height="430" rx="16" fill="#0f0b08"/>
+<path d="M58 104 h330 l14 -22 h80 q34 0 34 36 v226 q0 24 -24 24 h-434 q-24 0 -24 -24 v-216 q0 -24 24 -24z" fill="#2b2724" stroke="#6b645e" stroke-width="2"/>
+<rect x="52" y="130" width="306" height="212" rx="6" fill="#15110e" stroke="#4a443f" stroke-width="2"/>
+<rect x="408" y="68" width="30" height="14" rx="5" fill="#8b837c"/>
+<rect x="452" y="58" width="50" height="24" rx="5" fill="#8b837c"/>
+<path d="M459 61 v18" stroke="#4a443f" stroke-width="2"/>
+<path d="M466 61 v18" stroke="#4a443f" stroke-width="2"/>
+<path d="M473 61 v18" stroke="#4a443f" stroke-width="2"/>
+<path d="M480 61 v18" stroke="#4a443f" stroke-width="2"/>
+<path d="M487 61 v18" stroke="#4a443f" stroke-width="2"/>
+<path d="M494 61 v18" stroke="#4a443f" stroke-width="2"/>
+<rect x="64" y="162" width="42" height="42" rx="5" fill="#1d4e5f" stroke="#ffffff" stroke-width="2.5"/>
+<rect x="112" y="162" width="42" height="42" rx="5" fill="#5b3a6b" stroke="#ff8a2b" stroke-width="2.5"/>
+<circle cx="146" cy="170" r="6" fill="#ff8a2b"/>
+<rect x="160" y="162" width="42" height="42" rx="5" fill="#2c3e6b" stroke="#ff8a2b" stroke-width="2.5"/>
+<circle cx="194" cy="170" r="6" fill="#ff8a2b"/>
+<rect x="208" y="162" width="42" height="42" rx="5" fill="#7a5c2e" stroke="none" stroke-width="2.5"/>
+<rect x="256" y="162" width="42" height="42" rx="5" fill="#26514a" stroke="none" stroke-width="2.5"/>
+<rect x="304" y="162" width="42" height="42" rx="5" fill="#3b2f63" stroke="none" stroke-width="2.5"/>
+<rect x="64" y="212" width="42" height="42" rx="5" fill="#2c3e6b" stroke="none" stroke-width="2.5"/>
+<rect x="112" y="212" width="42" height="42" rx="5" fill="#7a5c2e" stroke="none" stroke-width="2.5"/>
+<rect x="160" y="212" width="42" height="42" rx="5" fill="#26514a" stroke="none" stroke-width="2.5"/>
+<rect x="208" y="212" width="42" height="42" rx="5" fill="#3b2f63" stroke="none" stroke-width="2.5"/>
+<rect x="256" y="212" width="42" height="42" rx="5" fill="#1d4e5f" stroke="#ff8a2b" stroke-width="2.5"/>
+<circle cx="290" cy="220" r="6" fill="#ff8a2b"/>
+<rect x="304" y="212" width="42" height="42" rx="5" fill="#5b3a6b" stroke="none" stroke-width="2.5"/>
+<rect x="64" y="262" width="42" height="42" rx="5" fill="#26514a" stroke="none" stroke-width="2.5"/>
+<rect x="112" y="262" width="42" height="42" rx="5" fill="#3b2f63" stroke="none" stroke-width="2.5"/>
+<rect x="160" y="262" width="42" height="42" rx="5" fill="#1d4e5f" stroke="none" stroke-width="2.5"/>
+<rect x="208" y="262" width="42" height="42" rx="5" fill="#5b3a6b" stroke="none" stroke-width="2.5"/>
+<rect x="256" y="262" width="42" height="42" rx="5" fill="#2c3e6b" stroke="none" stroke-width="2.5"/>
+<rect x="304" y="262" width="42" height="42" rx="5" fill="#7a5c2e" stroke="none" stroke-width="2.5"/>
+<text x="64" y="153" font-size="13" fill="#efe8e1" text-anchor="start" font-weight="700">8 Oct 2026</text>
+<rect x="272" y="140" width="76" height="17" rx="8" fill="#ff8a2b"/>
+<text x="310" y="153" font-size="11" fill="#1f0c00" text-anchor="middle" font-weight="700">Upload 3</text>
+<rect x="367.0" y="130" width="42" height="20" rx="10" fill="#6b645e"/><text x="388" y="144" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">MENU</text>
+<rect x="444.0" y="130" width="36" height="20" rx="10" fill="#6b645e"/><text x="462" y="144" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">AEL</text>
+<rect x="444.0" y="174" width="36" height="20" rx="10" fill="#6b645e"/><text x="462" y="188" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">Fn</text>
+<rect x="366.0" y="316" width="40" height="20" rx="10" fill="#6b645e"/><text x="386" y="330" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">PLAY</text>
+<rect x="460.0" y="316" width="36" height="20" rx="10" fill="#6b645e"/><text x="478" y="330" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">C2</text>
+<circle cx="432" cy="254" r="44" fill="#4a443f" stroke="#8b837c" stroke-width="5" stroke-dasharray="3 4"/>
+<circle cx="432" cy="254" r="17" fill="#8b837c"/>
+<text x="432" y="258" font-size="11" fill="#fff" text-anchor="middle" font-weight="700">OK</text>
+<polygon points="0,-5 5,4 -5,4" transform="translate(432 224)" fill="#d8d0c8"/>
+<polygon points="0,5 5,-4 -5,-4" transform="translate(432 284)" fill="#d8d0c8"/>
+<polygon points="-5,0 4,5 4,-5" transform="translate(402 254)" fill="#d8d0c8"/>
+<polygon points="5,0 -4,5 -4,-5" transform="translate(462 254)" fill="#d8d0c8"/>
+<circle cx="494" cy="254" r="12" fill="#ff8a2b"/><text x="494" y="259" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">1</text>
+<circle cx="502" cy="44" r="12" fill="#ff8a2b"/><text x="502" y="49" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">2</text>
+<circle cx="404" cy="212" r="12" fill="#ff8a2b"/><text x="404" y="217" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">3</text>
+<circle cx="494" cy="184" r="12" fill="#ff8a2b"/><text x="494" y="189" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">4</text>
+<circle cx="478" cy="350" r="12" fill="#ff8a2b"/><text x="478" y="355" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">5</text>
+<circle cx="386" cy="350" r="12" fill="#ff8a2b"/><text x="386" y="355" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">6</text>
+<circle cx="494" cy="140" r="12" fill="#ff8a2b"/><text x="494" y="145" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">7</text>
+<circle cx="424" cy="54" r="12" fill="#ff8a2b"/><text x="424" y="59" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">8</text>
+<circle cx="366" cy="112" r="12" fill="#ff8a2b"/><text x="366" y="117" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">9</text>
+<circle cx="566" cy="56" r="12" fill="#ff8a2b"/><text x="566" y="61" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">1</text>
+<text x="590" y="62" font-size="16" fill="#fff" text-anchor="start" font-weight="700">Bánh xe sau</text>
+<text x="716" y="62" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Đi từng ảnh</text>
+<circle cx="566" cy="98" r="12" fill="#ff8a2b"/><text x="566" y="103" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">2</text>
+<text x="590" y="104" font-size="16" fill="#fff" text-anchor="start" font-weight="700">Bánh xe trên</text>
+<text x="716" y="104" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Lật trang</text>
+<circle cx="566" cy="140" r="12" fill="#ff8a2b"/><text x="566" y="145" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">3</text>
+<text x="590" y="146" font-size="16" fill="#fff" text-anchor="start" font-weight="700">OK</text>
+<text x="716" y="146" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Chọn một ảnh</text>
+<circle cx="566" cy="182" r="12" fill="#ff8a2b"/><text x="566" y="187" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">4</text>
+<text x="590" y="188" font-size="16" fill="#fff" text-anchor="start" font-weight="700">Fn</text>
+<text x="716" y="188" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Chọn cả ngày</text>
+<circle cx="566" cy="224" r="12" fill="#ff8a2b"/><text x="566" y="229" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">5</text>
+<text x="590" y="230" font-size="16" fill="#fff" text-anchor="start" font-weight="700">C2 (thùng rác)</text>
+<text x="716" y="230" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Bỏ chọn / chọn hết ảnh mới</text>
+<circle cx="566" cy="266" r="12" fill="#ff8a2b"/><text x="566" y="271" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">6</text>
+<text x="590" y="272" font-size="16" fill="#fff" text-anchor="start" font-weight="700">PLAY</text>
+<text x="716" y="272" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Nhảy về ngày trước đó</text>
+<circle cx="566" cy="308" r="12" fill="#ff8a2b"/><text x="566" y="313" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">7</text>
+<text x="590" y="314" font-size="16" fill="#fff" text-anchor="start" font-weight="700">AEL</text>
+<text x="716" y="314" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Ảnh mới / tất cả ảnh</text>
+<circle cx="566" cy="350" r="12" fill="#ff8a2b"/><text x="566" y="355" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">8</text>
+<text x="590" y="356" font-size="16" fill="#fff" text-anchor="start" font-weight="700">C1</text>
+<text x="716" y="356" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Tải ảnh đã chọn lên</text>
+<circle cx="566" cy="392" r="12" fill="#ff8a2b"/><text x="566" y="397" font-size="14" fill="#1f0c00" text-anchor="middle" font-weight="700">9</text>
+<text x="590" y="398" font-size="16" fill="#fff" text-anchor="start" font-weight="700">MENU</text>
+<text x="716" y="398" font-size="15" fill="#efe8e1" text-anchor="start" font-weight="400">Quay lại</text>
+</svg>

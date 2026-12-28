@@ -232,7 +232,7 @@ See [Google's protocol documentation](https://developers.google.com/photos/libra
 ## Validation
 
 ```bash
-source env.local.sh
+
 bash gradlew :app:assembleDebug :app:testDebugUnitTest :app:lint -PcameraSideBySide --offline
 node tests/navigation.test.js
 bash tests/check-ui.sh
